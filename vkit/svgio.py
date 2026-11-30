@@ -53,7 +53,7 @@ def _text_origin(it):
     """for a text object whose outline is still the text: (x, y of the first baseline) - else None"""
     from .tools import text_path
     m = it.meta or {}
-    if it.kind != "text" or not m.get("text"):
+    if it.kind != "text" or not m.get("text") or m.get("on_path"):      # text along a path is written as its outlines
         return None
     ref = text_path(m)
     rb, cb = ref.boundingRect(), it.path().boundingRect()
@@ -153,8 +153,9 @@ def export_svg(scene, page, items=None, layers=None):
             if it.isVisible():
                 emit(it, "  ")
     w, h = page.w_mm, page.h_mm
+    ox, oy = page.rect.x(), page.rect.y()                    # the active artboard
     return (f'<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INK}" xmlns:sodipodi="{SODI}" '
-            f'width="{w:g}mm" height="{h:g}mm" viewBox="0 0 {w * PX_PER_MM:.3f} {h * PX_PER_MM:.3f}">\n'
+            f'width="{w:g}mm" height="{h:g}mm" viewBox="{ox:.3f} {oy:.3f} {w * PX_PER_MM:.3f} {h * PX_PER_MM:.3f}">\n'
             + ("<defs>" + "".join(defs) + "</defs>\n" if defs else "")
             + "\n".join(body) + "\n</svg>\n")
 
