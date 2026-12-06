@@ -2,9 +2,10 @@
 import colorsys
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import (QGridLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton,
-                               QScrollArea, QSlider, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QMenu, QScrollArea, QSlider, QStyle, QStyledItemDelegate, QToolButton, QTreeWidget, QTreeWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from .model import VGroup, VItem, top_level
 from .widgets import build_palette
@@ -315,18 +316,100 @@ class HistoryPanel(QWidget):
 
 
 # ------------------------------------------------------------------ layers
+class ObjRow(QStyledItemDelegate):
+    """an object row as in the prototype: small line icon by kind, name; amber when selected.
+    Layer rows (only with more than one layer) are small muted captions."""
+
+    def sizeHint(self, opt, idx):
+        kind = (idx.data(Qt.UserRole) or ("obj", 0))[0]
+        return QSize(opt.rect.width(), 28 if kind == "layer" else 36)
+
+    def paint(self, p, opt, idx):
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QPen
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        kind, _key = idx.data(Qt.UserRole) or ("obj", 0)
+        info = idx.data(Qt.UserRole + 1) or {}
+        r = QRectF(opt.rect).adjusted(0, 2, -1, -2)
+        sel = bool(opt.state & QStyle.State_Selected)
+        if kind == "layer":
+            f = QFont(opt.font); f.setPixelSize(10); f.setBold(True); f.setLetterSpacing(QFont.PercentageSpacing, 108)
+            p.setFont(f)
+            p.setPen(QColor("#FFD08A") if info.get("current") else QColor("#9C8FB5"))
+            p.drawText(r.adjusted(4, 0, -40, 0), Qt.AlignVCenter | Qt.AlignLeft, str(idx.data(Qt.DisplayRole) or "").upper())
+        else:
+            if sel:
+                p.setPen(Qt.NoPen); p.setBrush(QColor(255, 179, 71, 41)); p.drawRoundedRect(r, 8, 8)
+            elif opt.state & QStyle.State_MouseOver:
+                p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 13)); p.drawRoundedRect(r, 8, 8)
+            col = QColor("#FFD08A") if sel else QColor("#F3EAF7")
+            if info.get("hidden"):
+                col.setAlpha(110)
+            pen = QPen(col, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            p.setPen(pen); p.setBrush(Qt.NoBrush)
+            cx, cy = r.left() + 18, r.center().y()
+            ik = info.get("icon", "path")
+            if ik == "ellipse":
+                p.drawEllipse(QPointF(cx, cy), 6, 6)
+            elif ik == "rect":
+                p.drawRect(QRectF(cx - 6, cy - 5, 12, 10))
+            elif ik == "text":
+                p.drawLine(QPointF(cx - 6, cy - 6), QPointF(cx + 6, cy - 6)); p.drawLine(QPointF(cx, cy - 6), QPointF(cx, cy + 6))
+            elif ik == "group":
+                p.drawRoundedRect(QRectF(cx - 7, cy - 5, 14, 11), 2, 2); p.drawLine(QPointF(cx - 7, cy - 2), QPointF(cx + 7, cy - 2))
+            else:
+                from PySide6.QtGui import QPolygonF
+                p.drawPolygon(QPolygonF([QPointF(cx, cy - 7), QPointF(cx + 7, cy), QPointF(cx, cy + 7), QPointF(cx - 7, cy)]))
+            f = QFont(opt.font); f.setPixelSize(13)
+            p.setFont(f); p.setPen(col)
+            right = r.right() - (22 if info.get("locked") else 6)
+            tr = QRectF(r.left() + 36, r.top(), right - r.left() - 36, r.height())
+            p.drawText(tr, Qt.AlignVCenter | Qt.AlignLeft, p.fontMetrics().elidedText(str(idx.data(Qt.DisplayRole) or ""), Qt.ElideRight, int(tr.width())))
+            if info.get("locked"):
+                lx, ly = r.right() - 13, cy
+                p.setPen(QPen(QColor("#BBA6CF"), 1.4)); p.drawRoundedRect(QRectF(lx - 4, ly - 1, 8, 6), 1.5, 1.5)
+                p.drawArc(QRectF(lx - 3, ly - 6, 6, 8), 0, 180 * 16)
+        p.restore()
+
+
+def obj_icon(it):
+    if isinstance(it, VGroup):
+        return "group"
+    if it.kind == "text":
+        return "text"
+    pa = it.path()
+    n = pa.elementCount()
+    kinds = [pa.elementAt(i).type for i in range(n)]
+    from PySide6.QtGui import QPainterPath as _P
+    if n == 13 and kinds.count(_P.ElementType.CurveToElement) == 4:
+        return "ellipse"
+    if n == 5 and kinds.count(_P.ElementType.LineToElement) == 4:
+        return "rect"
+    return "path"
+
+
 class LayersPanel(QWidget):
     def __init__(self, view):
         super().__init__()
         self.v = view
         self._busy = False
         l = QVBoxLayout(self)
-        l.setContentsMargins(6, 4, 6, 4)
+        l.setContentsMargins(0, 0, 0, 0)
         self.tree = QTreeWidget()
         self.tree.setColumnCount(3)
         self.tree.setHeaderLabels(["Name", "Show", "Lock"])
-        self.tree.setRootIsDecorated(True)
-        self.tree.setMinimumHeight(190)
+        self.tree.setHeaderHidden(True)                   # prototype: a plain list; show / lock / layers in the right-click menu
+        self.tree.setRootIsDecorated(False)
+        self.tree.setIndentation(14)
+        self.tree.setItemDelegateForColumn(0, ObjRow(self.tree))
+        self.tree.setFrameShape(QTreeWidget.NoFrame)
+        self.tree.setStyleSheet("/*dg-keep*/QTreeWidget{background:transparent; border:none; outline:0;}"
+                                " QTreeWidget::item:selected{background:transparent;} QTreeWidget::branch{background:transparent;}")
+        self.tree.viewport().setAutoFillBackground(False)
+        self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._menu)
+        self.tree.setMinimumHeight(120)
         self.tree.header().setStretchLastSection(False)
         self.tree.header().setSectionResizeMode(0, self.tree.header().ResizeMode.Stretch)
         self.tree.setColumnWidth(1, 44); self.tree.setColumnWidth(2, 40)
@@ -335,12 +418,14 @@ class LayersPanel(QWidget):
         self.tree.itemChanged.connect(self._changed)
         self.tree.itemDoubleClicked.connect(self._rename)
         l.addWidget(self.tree)
+        self.tree.setColumnHidden(1, True)
+        self.tree.setColumnHidden(2, True)
         g = QGridLayout()
         for k, (t, tip, fn) in enumerate((("New", "Add a layer", self.add_layer), ("Delete", "Delete the layer and what is on it", self.del_layer),
                            ("▲", "Move the layer up", lambda: self.move(1)), ("▼", "Move the layer down", lambda: self.move(-1)),
                            ("Move here", "Move the selected objects to this layer", self.move_here))):
             b = QPushButton(t); b.setToolTip(tip); b.clicked.connect(fn); g.addWidget(b, k // 3, k % 3)
-        l.addLayout(g)
+        self.btn_box = QWidget(); self.btn_box.setLayout(g); self.btn_box.hide()     # (the same commands: right-click menu)
         view.docChanged.connect(lambda: QTimer.singleShot(0, self.rebuild))
         view.layersChanged.connect(lambda: QTimer.singleShot(0, self.rebuild))
         view.selectionChanged2.connect(self.sync_selection)
@@ -353,35 +438,73 @@ class LayersPanel(QWidget):
         self.tree.clear()
         self._items = {}
         sel = set(v.selected())
+        flat = len(v.layers) == 1                  # one layer: just the objects (prototype)
         for lay in reversed(v.layers):
-            li = QTreeWidgetItem([lay["name"], "", ""])
-            li.setData(0, Qt.UserRole, ("layer", lay["id"]))
-            li.setFlags(li.flags() | Qt.ItemIsUserCheckable)
-            li.setCheckState(1, Qt.Checked if lay["visible"] else Qt.Unchecked)
-            li.setCheckState(2, Qt.Checked if lay["locked"] else Qt.Unchecked)
-            f = li.font(0); f.setBold(True); li.setFont(0, f)
-            if lay["id"] == v.cur_layer:
-                li.setBackground(0, QColor("#E3D2F0"))
-            self.tree.addTopLevelItem(li)
-            objs = [i for i in reversed(top_level(v.scene_)) if i.layer == lay["id"]]
+            li = None
+            if not flat:
+                li = QTreeWidgetItem([lay["name"], "", ""])
+                li.setData(0, Qt.UserRole, ("layer", lay["id"]))
+                li.setData(0, Qt.UserRole + 1, {"current": lay["id"] == v.cur_layer, "hidden": not lay["visible"], "locked": lay["locked"]})
+                li.setFlags(li.flags() | Qt.ItemIsUserCheckable)
+                li.setCheckState(1, Qt.Checked if lay["visible"] else Qt.Unchecked)
+                li.setCheckState(2, Qt.Checked if lay["locked"] else Qt.Unchecked)
+                self.tree.addTopLevelItem(li)
+            ids = {l["id"] for l in v.layers}
+            objs = [i for i in reversed(top_level(v.scene_))
+                    if i.layer == lay["id"] or (i.layer not in ids and lay is v.layers[0])]     # no layer yet: the first one
             for it in objs:
-                if isinstance(it, VGroup):
-                    label = it.name or f"Group ({len(it.leaves())})"
-                elif it.kind == "text":
-                    label = it.name or "Text: " + it.meta.get("text", "").split("\n")[0][:20]
-                else:
-                    label = it.name or "Shape"
-                ci = QTreeWidgetItem([label, "", ""])
-                ci.setData(0, Qt.UserRole, ("obj", id(it)))
-                ci.setFlags(ci.flags() | Qt.ItemIsUserCheckable)
-                ci.setCheckState(1, Qt.Unchecked if it.hidden else Qt.Checked)
-                ci.setCheckState(2, Qt.Checked if it.locked else Qt.Unchecked)
-                li.addChild(ci)
+                ci = self._obj_item(it)
+                (li.addChild(ci) if li is not None else self.tree.addTopLevelItem(ci))
                 self._items[id(it)] = (it, ci)
                 if it in sel:
                     ci.setSelected(True)
-            li.setExpanded(True)
+                if isinstance(it, VGroup):                     # the parts of a group under it (a click picks the group)
+                    for ch in sorted(it.childItems(), key=lambda c: -c.zValue()):
+                        if isinstance(ch, (VItem, VGroup)):
+                            gi = self._obj_item(ch)
+                            gi.setData(0, Qt.UserRole, ("obj", id(it)))
+                            ci.addChild(gi)
+                    ci.setExpanded(True)
+            if li is not None:
+                li.setExpanded(True)
         self._busy = False
+
+    def _obj_item(self, it):
+        if isinstance(it, VGroup):
+            label = it.name or f"Group ({len(it.leaves())})"
+        elif it.kind == "text":
+            label = it.name or "Text: " + it.meta.get("text", "").split("\n")[0][:20]
+        else:
+            label = it.name or "Shape"
+        ci = QTreeWidgetItem([label, "", ""])
+        ci.setData(0, Qt.UserRole, ("obj", id(it)))
+        ci.setData(0, Qt.UserRole + 1, {"icon": obj_icon(it), "hidden": getattr(it, "hidden", False), "locked": getattr(it, "locked", False)})
+        ci.setFlags(ci.flags() | Qt.ItemIsUserCheckable)
+        ci.setCheckState(1, Qt.Unchecked if getattr(it, "hidden", False) else Qt.Checked)
+        ci.setCheckState(2, Qt.Checked if getattr(it, "locked", False) else Qt.Unchecked)
+        return ci
+
+    def _menu(self, pos):
+        ti = self.tree.itemAt(pos)
+        m = QMenu(self)
+        if ti is not None:
+            kind, key = ti.data(0, Qt.UserRole)
+            if not ti.isSelected():
+                self.tree.clearSelection()
+                ti.setSelected(True)
+            m.addAction("Rename…", lambda: self._rename(ti, 0))
+            vis = ti.checkState(1) == Qt.Checked
+            m.addAction("Hide" if vis else "Show", lambda: ti.setCheckState(1, Qt.Unchecked if vis else Qt.Checked))
+            lk = ti.checkState(2) == Qt.Checked
+            m.addAction("Unlock" if lk else "Lock", lambda: ti.setCheckState(2, Qt.Unchecked if lk else Qt.Checked))
+            m.addSeparator()
+        m.addAction("New layer", self.add_layer)
+        if len(self.v.layers) > 1:
+            m.addAction("Delete this layer", self.del_layer)
+            m.addAction("Layer up", lambda: self.move(1))
+            m.addAction("Layer down", lambda: self.move(-1))
+            m.addAction("Move the selection to this layer", self.move_here)
+        m.exec(self.tree.viewport().mapToGlobal(pos))
 
     def sync_selection(self):
         if self._busy:
@@ -421,7 +544,11 @@ class LayersPanel(QWidget):
         self._busy = True
         for i in range(self.tree.topLevelItemCount()):
             li = self.tree.topLevelItem(i)
-            li.setBackground(0, QColor("#E3D2F0") if li.data(0, Qt.UserRole)[1] == self.v.cur_layer else QColor(0, 0, 0, 0))
+            kind, key = li.data(0, Qt.UserRole)
+            if kind == "layer":
+                d = dict(li.data(0, Qt.UserRole + 1) or {})
+                d["current"] = key == self.v.cur_layer
+                li.setData(0, Qt.UserRole + 1, d)
         self._busy = False
 
     def _changed(self, item, col):

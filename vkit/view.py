@@ -31,7 +31,7 @@ class VectorView(QGraphicsView):
         self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setBackgroundBrush(QBrush(QColor("#4D4950")))
+        self.setBackgroundBrush(QBrush(QColor("#2A2440")))          # the desk (prototype)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
         self.page = Page()
@@ -325,7 +325,13 @@ class VectorView(QGraphicsView):
         many = len(self.page.boards) > 1
         for i in range(len(self.page.boards)):          # every artboard: white with a shadow, its name above it
             r = self.page.rect_of(i)
-            p.fillRect(r.translated(5 / z, 5 / z), QColor(0, 0, 0, 70))
+            p.save()                                    # soft shadow (0 10px 40px)
+            p.setPen(Qt.NoPen)
+            for k in range(10, 0, -1):
+                g = k * 3.6 / z
+                p.setBrush(QColor(0, 0, 0, 8))
+                p.drawRoundedRect(r.adjusted(-g, -g + 10 / z, g, g + 10 / z), g, g)
+            p.restore()
             p.fillRect(r, QColor("#FFFFFF"))
             if many:
                 f = p.font(); f.setPixelSize(max(1, int(12 / z))); p.setFont(f)

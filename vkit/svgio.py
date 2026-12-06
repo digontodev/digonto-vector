@@ -55,6 +55,8 @@ def _text_origin(it):
     m = it.meta or {}
     if it.kind != "text" or not m.get("text") or m.get("on_path"):      # text along a path is written as its outlines
         return None
+    if m.get("align", "left") != "left" or float(m.get("leading", 100)) != 100:
+        return None                                   # centred / right text and own line spacing: written as outlines
     ref = text_path(m)
     rb, cb = ref.boundingRect(), it.path().boundingRect()
     if abs(rb.width() - cb.width()) > 1.0 or abs(rb.height() - cb.height()) > 1.0:
@@ -80,6 +82,21 @@ def export_svg(scene, page, items=None, layers=None):
         fill = "none"
         if f["type"] == "solid":
             fill = f["c1"]
+        elif f["type"] == "mesh":                          # gradient mesh -> the blended picture as a pattern
+            import base64
+            from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+            from .looks import mesh_image
+            gid[0] += 1
+            name = f"m{gid[0]}"
+            r = it.path().boundingRect()
+            ba = QByteArray()
+            buf = QBuffer(ba)
+            buf.open(QIODevice.WriteOnly)
+            mesh_image(f["grid"], 128, 128).save(buf, "PNG")
+            b64 = base64.b64encode(bytes(ba)).decode()
+            defs.append(f'<pattern id="{name}" patternUnits="userSpaceOnUse" x="{r.left():.2f}" y="{r.top():.2f}" width="{r.width():.2f}" height="{r.height():.2f}">'
+                        f'<image href="data:image/png;base64,{b64}" x="0" y="0" width="{r.width():.2f}" height="{r.height():.2f}" preserveAspectRatio="none"/></pattern>')
+            fill = f"url(#{name})"
         elif f["type"] in ("linear", "radial"):
             gid[0] += 1
             name = f"g{gid[0]}"
@@ -114,6 +131,18 @@ def export_svg(scene, page, items=None, layers=None):
             body.append(f"{ind}</g>")
             return
         fill, st = paint(it)
+        fx = getattr(it, "fx", None) or {}
+        if fx.get("type"):                                     # live effect -> an SVG filter
+            gid[0] += 1
+            fid = f"fx{gid[0]}"
+            if fx["type"] == "blur":
+                defs.append(f'<filter id="{fid}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="{float(fx.get("blur", 8)) / 2:.2f}"/></filter>')
+            else:
+                dx, dy = (0, 0) if fx["type"] == "glow" else (float(fx.get("dx", 6)), float(fx.get("dy", 6)))
+                defs.append(f'<filter id="{fid}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="{dx:.2f}" dy="{dy:.2f}" '
+                            f'stdDeviation="{float(fx.get("blur", 10)) / 2:.2f}" flood-color="{fx.get("color", "#000000")}" '
+                            f'flood-opacity="{float(fx.get("opacity", 0.5)):.3f}"/></filter>')
+            op += f' filter="url(#{fid})"'
         t = it.sceneTransform()
         org = _text_origin(it)
         if org is not None:                                    # editable text
@@ -124,7 +153,8 @@ def export_svg(scene, page, items=None, layers=None):
             lh = QFontMetricsF_height(f)
             style = (f"font-family:'{_esc(m.get('family', 'Sans Serif'))}';font-size:{max(1, int(round(m.get('size', 48))))}px;"
                      f"font-weight:{'bold' if m.get('bold') else 'normal'};font-style:{'italic' if m.get('italic') else 'normal'};"
-                     f"line-height:{lh:.2f}px")
+                     f"line-height:{lh:.2f}px"
+                     + (f";letter-spacing:{max(1, int(round(m.get('size', 48)))) * float(m['tracking']) / 100.0:.2f}px" if m.get("tracking") else ""))
             spans = "".join(f'<tspan sodipodi:role="line" x="{org[0]:.3f}" y="{org[1] + k * lh:.3f}">{_esc(line) or " "}</tspan>'
                             for k, line in enumerate(m["text"].split("\n")))
             if m.get("angle"):
@@ -133,6 +163,20 @@ def export_svg(scene, page, items=None, layers=None):
             body.append(f'{ind}<text xml:space="preserve"{nm} style="{style}" fill="{fill}"{st}{op}{_matrix(t)}>{spans}</text>')
             return
         rule = ' fill-rule="evenodd"' if it.path().fillRule() == Qt.OddEvenFill else ""
+        from .looks import export_parts, special
+        if special(it):                                         # Appearance / Width tool / brush: every part as a path
+            body.append(f"{ind}<g{nm}{op}{_matrix(t)}>")
+            for pa, pf, pst, pop in export_parts(it):
+                fa = fill if pf == "base" else (pf or "none")
+                sa = ""
+                if pst:
+                    sa = (f' stroke="{pst[0]}" stroke-width="{pst[1]:.3f}" stroke-linejoin="{pst[2]}"'
+                          f' stroke-linecap="{ {"flat": "butt"}.get(pst[3], pst[3]) }"')
+                po = f' opacity="{pop:.3f}"' if pop < 0.999 else ""
+                pr = ' fill-rule="evenodd"' if pa.fillRule() == Qt.OddEvenFill else ""
+                body.append(f'{ind}  <path d="{_closed_d(pa)}" fill="{fa}"{pr}{sa}{po}/>')
+            body.append(f"{ind}</g>")
+            return
         body.append(f'{ind}<path{nm} d="{_closed_d(it.path())}" fill="{fill}"{rule}{st}{op}{_matrix(t)}/>')
 
     top = items if items is not None else [i for i in scene.items(order=Qt.AscendingOrder) if i.group() is None and isinstance(i, (VItem, VGroup))]
@@ -442,6 +486,15 @@ def _is_page_background(el, vb):
     return x <= vx + 0.5 and y <= vy + 0.5 and x + w >= vx + vw - 0.5 and y + h >= vy + vh - 0.5
 
 
+def _nice_id(i):
+    """a hand-written id ("Sun", "Horizon line") becomes the object's name; made-up ones (path123, g4, rect-1a2b) don't"""
+    if not i or re.match(r"^(path|g|rect|circle|ellipse|text|tspan|polygon|polyline|line|use|svg|layer|shape|group)[-_]?[0-9a-f]*$", i, re.I):
+        return ""
+    if re.search(r"\d{3,}", i) and not re.search(r"[ ]", i):
+        return ""
+    return i.replace("_", " ")
+
+
 def import_svg(text, scene, with_layers=False):
     """-> (Page, number of shapes) or, with_layers, (Page, number, layers). Shapes are added to scene.
     Inkscape and Illustrator layers become Vector layers; <text> becomes editable Vector text."""
@@ -630,7 +683,7 @@ def import_svg(text, scene, with_layers=False):
             holder = []
             for c in el:
                 walk(c, st2, T2, holder)
-            return holder_to_item(holder, parent, _attr(el, "label") or "")
+            return holder_to_item(holder, parent, _attr(el, "label") or el.get("data-name") or _nice_id(el.get("id")) or "")
         if tag == "text":
             it = text_item(el, st2, T2)
             if it is not None and _attr(el, "label"):
@@ -638,8 +691,8 @@ def import_svg(text, scene, with_layers=False):
         else:
             it = shape(el, st2, T2)
         if it is not None:
-            if _attr(el, "label"):
-                it.name = _attr(el, "label")
+            if _attr(el, "label") or el.get("data-name") or el.get("id"):
+                it.name = _attr(el, "label") or el.get("data-name") or _nice_id(el.get("id"))
             parent.append(it)
 
     def holder_to_item(holder, parent, name=""):

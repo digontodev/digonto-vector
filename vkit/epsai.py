@@ -19,8 +19,29 @@ MM_PT = 72.0 / 25.4
 
 
 # ======================================================================== export (EPS)
+CMYK_OUT = False               # export_eps(cmyk=True): colours as CMYK (for print shops)
+EXACT = {}                     # "#rrggbb" -> (c, m, y, k) 0..1 for colours that were typed in as CMYK
+
+
+def rgb_to_cmyk(c):
+    """a simple conversion without a colour profile (the same as most programs do without one)"""
+    q = QColor(c)
+    r, g, b = q.redF(), q.greenF(), q.blueF()
+    k = 1 - max(r, g, b)
+    if k >= 0.9999:
+        return 0.0, 0.0, 0.0, 1.0
+    return (1 - r - k) / (1 - k), (1 - g - k) / (1 - k), (1 - b - k) / (1 - k), k
+
+
+def _cmyk_of(c):
+    return EXACT.get(QColor(c).name().lower()) or rgb_to_cmyk(c)
+
+
 def _hex(c):
     q = QColor(c)
+    if CMYK_OUT:
+        cc, m, y, k = _cmyk_of(c)
+        return f"{cc:.4f} {m:.4f} {y:.4f} {k:.4f} setcmykcolor"
     return f"{q.redF():.4f} {q.greenF():.4f} {q.blueF():.4f} setrgbcolor"
 
 
@@ -70,14 +91,40 @@ def _grad_ps(it, tpath):
     else:
         rad = max(r.width(), r.height()) / 2 or 1
         typ, coords = 3, f"{cx:.3f} {cy:.3f} 0 {cx:.3f} {cy:.3f} {rad:.3f}"
-    fn = (f"<< /FunctionType 2 /Domain [0 1] /C0 [{c1.redF():.4f} {c1.greenF():.4f} {c1.blueF():.4f}] "
-          f"/C1 [{c2.redF():.4f} {c2.greenF():.4f} {c2.blueF():.4f}] /N 1 >>")
+    if CMYK_OUT:
+        a1, a2 = _cmyk_of(f["c1"]), _cmyk_of(f["c2"])
+        fn = (f"<< /FunctionType 2 /Domain [0 1] /C0 [{' '.join(f'{x:.4f}' for x in a1)}] "
+              f"/C1 [{' '.join(f'{x:.4f}' for x in a2)}] /N 1 >>")
+        space = "/DeviceCMYK"
+    else:
+        fn = (f"<< /FunctionType 2 /Domain [0 1] /C0 [{c1.redF():.4f} {c1.greenF():.4f} {c1.blueF():.4f}] "
+              f"/C1 [{c2.redF():.4f} {c2.greenF():.4f} {c2.blueF():.4f}] /N 1 >>")
+        space = "/DeviceRGB"
     out = ["gsave"] + _ps_path(tpath) + ["clip", "newpath",
-           f"<< /ShadingType {typ} /ColorSpace /DeviceRGB /Coords [{coords}] /Function {fn} /Extend [true true] >> shfill", "grestore"]
+           f"<< /ShadingType {typ} /ColorSpace {space} /Coords [{coords}] /Function {fn} /Extend [true true] >> shfill", "grestore"]
     return out
 
 
-def export_eps(scene, page, path, items=None, title="Digonto Vector"):
+def export_eps(scene, page, path, items=None, title="Digonto Vector", cmyk=False):
+    global CMYK_OUT
+    CMYK_OUT = bool(cmyk)
+    EXACT.clear()
+    for it in scene.items():
+        for d in (getattr(it, "fill", None), getattr(it, "stroke", None)):
+            if isinstance(d, dict) and d.get("cmyk"):
+                col = d.get("c1") or d.get("color")
+                if col and col != "none":
+                    c, m, y, k = d["cmyk"]
+                    typed = QColor.fromRgbF((1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k)).name().lower()
+                    if typed == QColor(col).name().lower():          # still the colour that was typed in as CMYK
+                        EXACT[typed] = tuple(d["cmyk"])
+    try:
+        return _export_eps(scene, page, path, items, title)
+    finally:
+        CMYK_OUT = False
+
+
+def _export_eps(scene, page, path, items=None, title="Digonto Vector"):
     W, H = page.w_mm * MM_PT, page.h_mm * MM_PT
     out = ["%!PS-Adobe-3.0 EPSF-3.0", f"%%Title: {title}", "%%Creator: Digonto Vector",
            f"%%BoundingBox: 0 0 {int(math.ceil(W))} {int(math.ceil(H))}", f"%%HiResBoundingBox: 0 0 {W:.3f} {H:.3f}",
@@ -96,6 +143,28 @@ def export_eps(scene, page, path, items=None, title="Digonto Vector"):
             continue
         f, s = it.fill, it.stroke
         rule = "eofill" if p.fillRule() == Qt.OddEvenFill else "fill"
+        from .looks import export_parts, special
+        if special(it):                                  # Appearance / Width tool / brush: every part
+            for pa, pf, pst, _op in export_parts(it):
+                q = t.map(pa)
+                if pf == "base":
+                    if f["type"] in ("linear", "radial"):
+                        out += _grad_ps(it, q)
+                        continue
+                    pf = f.get("c1") if f["type"] != "none" else None
+                if pf:
+                    out.append(_hex(pf))
+                    out += _ps_path(q)
+                    out.append("eofill" if q.fillRule() == Qt.OddEvenFill else "fill")
+                if pst:
+                    out.append(_hex(pst[0]))
+                    out.append(f"{pst[1]:.3f} setlinewidth {({'miter': 0, 'round': 1, 'bevel': 2})[pst[2]]} setlinejoin "
+                               f"{({'flat': 0, 'round': 1, 'square': 2})[pst[3]]} setlinecap [] 0 setdash")
+                    out += _ps_path(q)
+                    out.append("stroke")
+            continue
+        if f["type"] == "mesh":                           # EPS has no mesh here: the average colour
+            f = dict(f, type="solid")
         if f["type"] in ("linear", "radial"):
             out += _grad_ps(it, p)
         elif f["type"] == "solid":

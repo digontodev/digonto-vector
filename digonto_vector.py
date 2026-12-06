@@ -7,7 +7,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from PySide6.QtCore import QMarginsF, QPointF, QRectF, QSettings, QSize, QSizeF, Qt, QTimer
+from PySide6.QtCore import QMarginsF, QPoint, QPointF, QRectF, QSettings, QSize, QSizeF, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QImage, QPageSize, QPainter, QPdfWriter, QTransform
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QDockWidget,
                                QDoubleSpinBox, QFileDialog, QFontComboBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
@@ -22,6 +22,9 @@ from vkit.svgio import export_svg, import_svg
 from vkit.tools import (ShapeBuilderTool, ArtboardTool, EyedropperTool, HandTool, NodeTool, PencilTool, PenTool, SelectTool, ShapeTool, TextTool, ZoomTool)
 from vkit.panels import ColourPanel, HistoryPanel, LayersPanel, Navigator
 from vkit.view import VectorView
+from vkit.looks_ui import (AppearancePanel, BrushesPanel, ExtrudeDialog, MeshDialog, WarpDialog, WidthTool,
+                            expand_appearance, set_profile)
+from vkit.extra import CmykDialog, EraserTool, FxDialog, KnifeTool, ScissorsTool, SymbolsPanel, remove_fx
 from vkit.widgets import Palette, Ruler, tool_icon
 
 APP_NAME = "Digonto Vector"
@@ -43,6 +46,10 @@ HINTS = {
     "zoom": "Click to zoom in, right-click to zoom out, drag a box to zoom to it.",
     "hand": "Drag to move the view. (Hold Space with any tool.)",
     "shapebuilder": "Select overlapping shapes first. Drag across pieces to join them; Alt + click or drag removes pieces.",
+    "scissors": "Click on a line or the edge of a shape to cut it there (a closed shape opens, a line becomes two).",
+    "knife": "Drag right across filled shapes to cut them into pieces along the line. Nothing selected = all shapes under it.",
+    "width": "Drag sideways on an outline to make it wider or thinner just there. Alt+click removes a width point. Profiles above.",
+    "eraser": "Paint over filled shapes to erase. Set the size above. Nothing selected = all unlocked shapes under it.",
     "artboard": "Click an artboard to make it active, drag it to move it with its artwork, drag on empty space for a new one. Delete removes it.",
 }
 
@@ -122,13 +129,14 @@ class Main(QMainWindow):
                            ("ellipse", ShapeTool(v, "ellipse")), ("polygon", ShapeTool(v, "polygon")), ("star", ShapeTool(v, "star")),
                            ("line", ShapeTool(v, "line")), ("pencil", PencilTool(v)), ("text", TextTool(v)),
                            ("eyedropper", EyedropperTool(v)), ("zoom", ZoomTool(v)), ("hand", HandTool(v)), ("artboard", ArtboardTool(v)),
-                           ("shapebuilder", ShapeBuilderTool(v))):
+                           ("shapebuilder", ShapeBuilderTool(v)), ("scissors", ScissorsTool(v)), ("knife", KnifeTool(v)),
+                           ("eraser", EraserTool(v)), ("width", WidthTool(v))):
             v.register(name, tool)
         self._build_ui()
         self._build_menus()
         v.selectionChanged2.connect(self.on_selection)
         v.docChanged.connect(self.on_doc)
-        v.message.connect(lambda m: self.statusBar().showMessage(m, 4000))
+        v.message.connect(lambda m: self.toast(m, 4000))
         v.cursorMoved.connect(self.on_cursor)
         v.zoomChanged.connect(self.on_zoom)
         v.toolRequest.connect(self.on_tool_request)
@@ -158,18 +166,33 @@ class Main(QMainWindow):
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(0)
-        corner = QFrame(); corner.setFixedSize(20, 20); corner.setStyleSheet("background:#ECEFEE;")
+        corner = QFrame(); corner.setFixedSize(20, 20); corner.setStyleSheet("background:#1A1438;")
         self.ruler_h, self.ruler_v = Ruler(v, True), Ruler(v, False)
         self.rulers = [corner, self.ruler_h, self.ruler_v]
         grid.addWidget(corner, 0, 0); grid.addWidget(self.ruler_h, 0, 1); grid.addWidget(self.ruler_v, 1, 0); grid.addWidget(v, 1, 1)
+        self._dgf = getattr(ui, "_dg_frame", None)          # the shared Digonto look (tabs, tool bar, About)
         self.dtabs = QTabBar()
-        self.dtabs.setTabsClosable(True)
+        self.dtabs.setObjectName("dgDocs")
         self.dtabs.setExpanding(False)
-        self.dtabs.setDocumentMode(True)
+        self.dtabs.setDrawBase(False)
+        self.dtabs.setUsesScrollButtons(True)
+        self.dtabs.setStyleSheet("QTabBar#dgDocs::tab { margin-top: 8px; margin-right: 4px; padding: 1px 2px 1px 12px;"
+                                 " min-width: 60px; max-width: 220px; }")
         self.dtabs.currentChanged.connect(self._tab_changed)
-        self.dtabs.tabCloseRequested.connect(self.close_tab)
         self.docs, self._cur, self._untitled, self._switching = [], -1, 0, False
-        bl.addWidget(self.dtabs)
+        trow = QWidget()
+        trl = QHBoxLayout(trow)
+        trl.setContentsMargins(10, 0, 10, 0)
+        trl.setSpacing(0)
+        trl.addWidget(self.dtabs, 0, Qt.AlignBottom)
+        if self._dgf is not None:
+            self._dgf.snug_tabs(self.dtabs)
+            trl.addWidget(self._dgf.new_tab_button(self.new_doc, "New drawing in a new tab (Ctrl+N)"), 0, Qt.AlignBottom)
+        else:
+            self.dtabs.setTabsClosable(True)
+            self.dtabs.tabCloseRequested.connect(self.close_tab)
+        trl.addStretch(1)
+        bl.addWidget(trow)
         bl.addLayout(grid, 1)
         self.palette = Palette()
         self.palette.pickFill.connect(lambda c: ops.set_style(v, fill={"type": "none"} if c is None else {"type": "solid", "c1": c}, label="Fill colour") or self.sync_panel())
@@ -178,6 +201,7 @@ class Main(QMainWindow):
         # a window inside the window: the side panels dock here, so they start below the header (like Digonto Images)
         self.inner = QMainWindow()
         self.inner.setWindowFlags(Qt.Widget)
+        self.inner.setStyleSheet("/*dg-keep*/QMainWindow::separator{width:0px; height:0px;}")
         self.start = ui.StartScreen(
             "Draw logos, shapes and illustrations - SVG, PDF, EPS and AI",
             [("New drawing", "new", self.start_new, True), ("Open …", "open", self.open_dialog, False)],
@@ -193,6 +217,7 @@ class Main(QMainWindow):
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(0)
         cl.addWidget(hd)
+        cl.addWidget(self._top_rail())
         cl.addWidget(self.propbar)          # the option bar spans the whole window; the side panels start below it
         cl.addWidget(self.inner, 1)
         self.setCentralWidget(central)
@@ -203,27 +228,26 @@ class Main(QMainWindow):
         self.tools_bar.setMovable(False)
         self.tools_bar.setIconSize(QSize(28, 28))
         self.tool_actions = {}
-        # the Digonto file icons at the top of the tool column (same order as every Digonto program)
-        self.file_actions = {}
-        for key, kind, tip, fn in (("new", "new", "New drawing (Ctrl+N)", self.start_new), ("open", "open", "Open (Ctrl+O)", self.open_dialog),
-                                   ("save", "save", "Save (Ctrl+S)", self.save), ("export", "export", "Save as / export", self.rail_export),
-                                   ("print", "print", "Print (Ctrl+P)", self.print_doc)):
-            fa = QAction(ui.line_icon(kind, 24), tip.split(" (")[0], self)
-            fa.setToolTip(tip)
-            fa.triggered.connect(lambda _=False, f=fn: f())
-            self.tools_bar.addAction(fa)
-            self.file_actions[key] = fa
-        self.tools_bar.addSeparator()
+        self.file_actions = {}           # Open / Save / Export are in the tool bar at the top now (prototype)
+        self.tools_bar.setIconSize(QSize(18, 18))
+        self.tools_bar.setStyleSheet("/*dg-keep*/QToolBar{background:transparent; border:none; border-right:1px solid rgba(255,255,255,0.10);"
+                                     " padding:8px 10px; spacing:3px;}"
+                                     " QToolButton{min-width:36px; max-width:36px; min-height:32px; max-height:32px; border-radius:8px;"
+                                     " border:1px solid transparent; background:transparent; padding:0;}"
+                                     " QToolButton:hover{background:rgba(255,255,255,0.08);}"
+                                     " QToolButton:checked{background:rgba(255,179,71,0.16); border:1px solid #FFB347;}"
+                                     " QToolBar::separator{height:1px; background:rgba(255,255,255,0.08); margin:3px 4px;}")
         grp = QActionGroup(self)
         # the same keys as Illustrator, so nobody has to learn them again
         for name, label, key in (("select", "Select", "V"), ("node", "Node edit (direct select)", "A"), ("pen", "Pen (curves)", "P"),
                                  ("rect", "Rectangle", "M"), ("ellipse", "Ellipse", "L"), ("polygon", "Polygon", "Y"), ("star", "Star", "S"),
-                                 ("line", "Line", "\\"), ("pencil", "Pencil (freehand)", "N"), ("text", "Text", "T"), ("eyedropper", "Eyedropper", "I"),
+                                 ("line", "Line", "\\"), ("pencil", "Pencil (freehand)", "N"), ("eraser", "Eraser", "Shift+E"), ("width", "Width tool", "Shift+W"),
+                                 ("scissors", "Scissors", "C"), ("knife", "Knife", "Shift+K"), ("text", "Text", "T"), ("eyedropper", "Eyedropper", "I"),
                                  ("shapebuilder", "Shape Builder", "Shift+M"), ("artboard", "Artboard", "Shift+O"), ("zoom", "Zoom", "Z"), ("hand", "Hand (or hold Space)", "H")):
             a = QAction(tool_icon(name), label, self)
             a.setCheckable(True)
             a.setShortcut(key)
-            a.setToolTip(f"{label}  ({key})")
+            a.setToolTip(f"<b>{label}</b>  ({key})<br>{HINTS.get(name, '')}")
             a.triggered.connect(lambda _=False, n=name: self.use_tool(n))
             grp.addAction(a)
             self.tools_bar.addAction(a)
@@ -248,34 +272,260 @@ class Main(QMainWindow):
 
         def section(title, w):
             self.sections[title] = self.stack.add(title, w)
-        section("Navigator", self.navigator)
         section("Properties", self._panel_props())
         section("Colour", self.colour)
         section("History", self.history)
-        section("Layers", self.layers_panel)
+        section("Navigator", self.navigator)
         section("Artboards", self._panel_artboards())
         section("Align", self._panel_align())
         section("Pathfinder", self._panel_shaping())
         section("Effects", self._panel_effects())
+        self.symbols = SymbolsPanel(v)
+        section("Symbols", self.symbols)
+        self.appearance = AppearancePanel(v)
+        section("Appearance", self.appearance)
+        self.brushes = BrushesPanel(v)
+        section("Brushes", self.brushes)
         self.stack.restore()
         ui.shrinkable(self.stack)
         self.d_side = QDockWidget("Panels", self.inner)
         self.d_side.setObjectName("Panels")
         self.d_side.setTitleBarWidget(QWidget())
         self.d_side.setFeatures(QDockWidget.NoDockWidgetFeatures)
-        self.d_side.setWidget(ui.ScrollColumn(self.stack))
+        self.d_side.setWidget(self._side_column())
+        self.d_side.setFixedWidth(270)
         self.inner.addDockWidget(Qt.RightDockWidgetArea, self.d_side)
-        self.inner.resizeDocks([self.d_side], [ui.dock_width_for(self.width(), self.stack.minimumSizeHint().width())], Qt.Horizontal)
 
-        sb = self.statusBar()
-        self.lbl_pos = QLabel("X 0.0  Y 0.0 mm")
-        self.lbl_sel = QLabel("")
-        self.lbl_zoom = QLabel("100 %")
-        for w in (self.lbl_pos, self.lbl_sel, self.lbl_zoom):
-            w.setMinimumWidth(130)
-            sb.addPermanentWidget(w)
-        self.lbl_hint = QLabel("")
-        sb.addWidget(self.lbl_hint, 1)
+        self.statusBar().hide()              # the prototype has no status bar: short messages float over the drawing
+        self._toast = None
+        self.lbl_pos, self.lbl_sel, self.lbl_zoom, self.lbl_hint = QLabel(), QLabel(), QLabel(), QLabel()      # (kept for old code)
+
+    # ------------------------------------------------------------------ the prototype's tool bar and side column
+    def _top_rail(self):
+        self.rail = ui.Rail([("open", "open", "Open (Ctrl+O)", self.open_dialog), ("save", "save", "Save (Ctrl+S)", self.save),
+                             ("undo", "undo", "Undo (Ctrl+Z)", lambda: self.v.undo()), ("redo", "redo", "Redo (Ctrl+Shift+Z)", lambda: self.v.redo()),
+                             ("export", "export", "Export SVG (more formats in the gear menu)", lambda: self.export("svg"))],
+                            [("settings", "settings", "Menu", self.gear_menu)])
+        if "export" in self.rail.buttons:
+            self.rail.buttons["export"].setText("  Export SVG")
+        self.size_lbl = QLabel("")
+        self.size_lbl.setStyleSheet("/*dg-keep*/font-size:13px; color:#C9B6DA; padding:0 6px;")
+        if hasattr(self.rail, "_right"):
+            self.rail._right.insert(0, self.size_lbl)
+        return self.rail
+
+    def gear_menu(self):
+        m = QMenu(self)
+        m.addAction("New drawing…", self.new_doc)
+        m.addAction("Open…", self.open_dialog)
+        m.addAction("Save as…", self.save_as)
+        ex = m.addMenu("Export")
+        for label, kind in (("SVG …", "svg"), ("PNG image …", "png"), ("PDF …", "pdf"), ("EPS (Illustrator, Inkscape) …", "eps"),
+                            ("AI (Adobe Illustrator) …", "ai")):
+            ex.addAction(label, lambda k=kind: self.export(k))
+        ex.addAction("EPS in CMYK (for print shops) …", lambda: self.export("eps", cmyk=True))
+        ex.addAction("All artboards …", self.export_artboards)
+        m.addAction("Print…", self.print_doc)
+        m.addAction("Page size…", self.page_setup)
+        m.addSeparator()
+        if getattr(self, "windows_menu", None) is not None:
+            m.addMenu(self.windows_menu)
+        m.addAction("Quick tips", self.tips)
+        m.addSeparator()
+        m.addAction("About " + APP_NAME, self.about)
+        b = self.rail.buttons.get("settings")
+        if b is not None:
+            m.exec(b.mapToGlobal(b.rect().bottomRight()) - QPoint(m.sizeHint().width(), -4))
+        else:
+            m.exec(self.cursor().pos())
+
+    def toast(self, text, ms=4000):
+        host = self.v
+        if self._toast is None or self._toast.parent() is not host:
+            self._toast = QLabel(host)
+            self._toast.setStyleSheet("/*dg-keep*/background:rgba(21,16,47,0.92); color:#F3EAF7; border:1px solid rgba(255,255,255,0.14);"
+                                      " border-radius:8px; padding:6px 10px; font-size:12.5px;")
+            self._toast_t = QTimer(self)
+            self._toast_t.setSingleShot(True)
+            self._toast_t.timeout.connect(self._toast.hide)
+        t = self._toast
+        t.setText(text)
+        t.setMaximumWidth(max(200, host.width() - 28))
+        t.setWordWrap(True)
+        t.adjustSize()
+        t.move(14, host.height() - t.height() - 14)
+        t.show()
+        t.raise_()
+        self._toast_t.start(max(2000, ms))
+
+    def _title(self, t):
+        from PySide6.QtWidgets import QLabel as _L
+        l = _L(t)
+        f = l.font()
+        f.setPixelSize(11)
+        f.setBold(True)
+        f.setLetterSpacing(QFont.PercentageSpacing, 108)
+        l.setFont(f)
+        l.setStyleSheet("/*dg-keep*/color:#BBA6CF;")
+        return l
+
+    SWATCHES = [None, "#FFB347", "#FF7A59", "#E8577E", "#4A1F6E", "#FFFFFF"]
+
+    def _side_column(self):
+        from PySide6.QtWidgets import QScrollArea
+        side = QWidget()
+        side.setObjectName("dgVecSide")
+        side.setStyleSheet("/*dg-keep*/QWidget#dgVecSide{background:transparent; border-left:1px solid rgba(255,255,255,0.10);}")
+        sv = QVBoxLayout(side)
+        sv.setContentsMargins(14, 14, 14, 14)
+        sv.setSpacing(8)
+        # FILL
+        sv.addWidget(self._title("FILL"))
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.sw_btns = []
+        for c in self.SWATCHES:
+            b = QPushButton()
+            b.setFixedSize(30, 30)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.setToolTip("No fill (Shift+click: no outline)" if c is None else f"{c} - click: fill, Shift+click: outline")
+            b.clicked.connect(lambda _=False, c=c: self._swatch(c))
+            row.addWidget(b)
+            self.sw_btns.append((c, b))
+        more = QPushButton("+")
+        more.setFixedSize(30, 30)
+        more.setToolTip("Other colour … (Shift+click: outline). CMYK in the Effect menu")
+        more.setCursor(Qt.PointingHandCursor)
+        more.setFocusPolicy(Qt.NoFocus)
+        more.setStyleSheet("/*dg-keep*/QPushButton{border:1px solid rgba(255,255,255,0.18); border-radius:8px; background:transparent;"
+                           " color:#F3EAF7; font-size:16px; padding:0;} QPushButton:hover{background:rgba(255,255,255,0.08);}")
+        more.clicked.connect(self._swatch_more)
+        row.addWidget(more)
+        row.addStretch(1)
+        sv.addLayout(row)
+        # STROKE
+        sv.addSpacing(4)
+        sv.addWidget(self._title("STROKE"))
+        r2 = QHBoxLayout()
+        lw = QLabel("Width")
+        lw.setStyleSheet("/*dg-keep*/font-size:12px; color:#F3EAF7;")
+        self.sw_val = QLabel("0 pt")
+        self.sw_val.setStyleSheet("/*dg-keep*/font-size:12px; color:#BBA6CF;")
+        r2.addWidget(lw)
+        r2.addStretch(1)
+        r2.addWidget(self.sw_val)
+        sv.addLayout(r2)
+        self.sw_slider = QSlider(Qt.Horizontal)
+        self.sw_slider.setRange(0, 80)              # half points: 0 - 40 pt
+        self.sw_slider.setStyleSheet("/*dg-keep*/QSlider{min-height:18px;} QSlider::groove:horizontal{height:4px; border-radius:2px; background:rgba(255,255,255,0.15);}"
+                                     " QSlider::sub-page:horizontal{height:4px; border-radius:2px; background:#FFB347;}"
+                                     " QSlider::add-page:horizontal{height:4px; border-radius:2px; background:rgba(255,255,255,0.15);}"
+                                     " QSlider::handle:horizontal{width:14px; height:14px; margin:-5px 0; border-radius:7px; background:#FFFFFF;}")
+        self.sw_slider.setToolTip("Outline width of the selected objects (more outline settings: Properties panel)")
+        self.sw_slider.valueChanged.connect(self._stroke_width)
+        self.sw_slider.sliderReleased.connect(lambda: self._stroke_width(self.sw_slider.value(), True))
+        sv.addWidget(self.sw_slider)
+        # SIZE
+        sv.addSpacing(4)
+        sv.addWidget(self._title("SIZE"))
+        r3 = QHBoxLayout()
+        r3.setSpacing(8)
+        self.sz_w, self.sz_h = QDoubleSpinBox(), QDoubleSpinBox()
+        for sp, pre, key in ((self.sz_w, "W ", "w"), (self.sz_h, "H ", "h")):
+            sp.setRange(0.01, 99999)
+            sp.setDecimals(1)
+            sp.setPrefix(pre)
+            sp.setSuffix(" mm")
+            sp.setKeyboardTracking(False)
+            sp.setButtonSymbols(QDoubleSpinBox.NoButtons)
+            sp.setToolTip("Width / height of the selection (keeps the proportions when 'Keep proportions' is on in Properties)")
+            sp.editingFinished.connect(lambda k=key: self._size_edit(k))
+            r3.addWidget(sp)
+        sv.addLayout(r3)
+        # OBJECTS
+        sv.addSpacing(4)
+        sv.addWidget(self._title("OBJECTS"))
+        sv.addWidget(self.layers_panel, 2)
+        self.more_panels = QScrollArea()
+        self.more_panels.setWidgetResizable(True)
+        self.more_panels.setFrameShape(QScrollArea.NoFrame)
+        self.more_panels.setWidget(self.stack)
+        self.more_panels.setStyleSheet("/*dg-keep*/QScrollArea{background:transparent; border:none;}")
+        sv.addWidget(self.more_panels, 3)
+        return side
+
+    def _more_visible(self):
+        self.more_panels.setVisible(any(b.isVisibleTo(self.stack) for b in self.sections.values()))
+
+    def _swatch(self, c, outline=None):
+        from PySide6.QtWidgets import QApplication as _A
+        if outline is None:
+            outline = bool(_A.keyboardModifiers() & Qt.ShiftModifier)
+        if outline:
+            self.set_outline_color(c)
+        else:
+            ops.set_style(self.v, fill={"type": "none"} if c is None else {"type": "solid", "c1": c}, label="Fill colour")
+            self.sync_panel()
+
+    def _swatch_more(self):
+        from PySide6.QtWidgets import QApplication as _A
+        outline = bool(_A.keyboardModifiers() & Qt.ShiftModifier)
+        lf = self.first_leaf()
+        cur = (lf.stroke["color"] if outline else lf.fill["c1"]) if lf else "#FFB347"
+        c = QColorDialog.getColor(QColor(cur if cur not in (None, "none") else "#FFB347"), self, "Colour")
+        if c.isValid():
+            self._swatch(c.name(), outline)
+
+    def _paint_swatches(self, fill_c):
+        for c, b in self.sw_btns:
+            on = (c is None and fill_c is None) or (c is not None and fill_c is not None and QColor(c) == QColor(fill_c))
+            ring = "border:2px solid #FFFFFF;" if on else "border:1px solid rgba(255,255,255,0.18);"
+            bg = "transparent" if c is None else c
+            b.setStyleSheet(f"/*dg-keep*/QPushButton{{background:{bg}; {ring} border-radius:8px; padding:0;}}")
+
+    def _stroke_width(self, val, final=False):
+        pt = val / 2.0
+        self.sw_val.setText(f"{pt:g} pt")
+        if self._busy or not self.v.selected():
+            return
+        if self.sw_slider.isSliderDown() and not final:
+            return
+        w = pt * 25.4 / 72.0 * PX_PER_MM
+        if w <= 0:
+            ops.set_style(self.v, stroke={"width": 0.0}, label="No outline")
+        else:
+            lf = self.first_leaf()
+            col = lf.stroke["color"] if lf else self.v.stroke["color"]
+            ops.set_style(self.v, stroke={"width": w, "color": col if col not in (None, "none") else "#1D1548"}, label="Outline width")
+        self.sync_panel()
+
+    def _size_edit(self, which):
+        if self._busy or not self.v.selected():
+            return
+        r = union_rect(self.v.selected())
+        ratio = r.width() / r.height() if r.height() > 1e-9 else 1.0
+        if which == "w":
+            kw = {"w": self.sz_w.value()}
+            if self.lock.isChecked():
+                kw["h"] = self.sz_w.value() / ratio
+        else:
+            kw = {"h": self.sz_h.value()}
+            if self.lock.isChecked():
+                kw["w"] = self.sz_h.value() * ratio
+        ops.set_geometry(self.v, **kw)
+
+    def _info(self, pos=None):
+        z = self.v.zoom_factor() if hasattr(self.v, "zoom_factor") else 1.0
+        if pos is not None:
+            self.size_lbl.setText(f"X {pos.x() / PX_PER_MM:.1f}  Y {pos.y() / PX_PER_MM:.1f} mm · {z * 100:.0f}%")
+            return
+        w, h = self.v.page.w_mm, self.v.page.h_mm
+        name = None
+        for nm, (a, b) in (("A3", (297, 420)), ("A4", (210, 297)), ("A5", (148, 210)), ("A6", (105, 148)), ("Letter", (215.9, 279.4))):
+            if (abs(w - a) < 0.6 and abs(h - b) < 0.6) or (abs(w - b) < 0.6 and abs(h - a) < 0.6):
+                name = nm
+        self.size_lbl.setText(f"{name or f'{w:g} × {h:g} mm'} · {z * 100:.0f}%")
 
     def _spin(self, lo, hi, val, step=1.0, dec=2, suffix=""):
         s = QDoubleSpinBox()
@@ -306,14 +556,30 @@ class Main(QMainWindow):
         self.o_font = QFontComboBox(); self.o_font.setMaximumWidth(190)
         self.o_size = self._spin(2, 1000, 36, 1, 0, " pt")
         self.o_bold = QCheckBox("Bold"); self.o_italic = QCheckBox("Italic")
+        self.o_track = QSpinBox(); self.o_track.setRange(-50, 300); self.o_track.setSuffix(" %"); self.o_track.setToolTip("Letter spacing (tracking)")
+        self.o_lead = QSpinBox(); self.o_lead.setRange(50, 400); self.o_lead.setValue(100); self.o_lead.setSuffix(" %"); self.o_lead.setToolTip("Line spacing (leading)")
+        self.o_align = QComboBox(); self.o_align.addItems(["Left", "Centre", "Right"]); self.o_align.setToolTip("Align the lines")
         g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0)
-        for w in (self.o_font, self.o_size, self.o_bold, self.o_italic):
+        for w in (self.o_font, self.o_size, self.o_bold, self.o_italic, QLabel("Spacing"), self.o_track, QLabel("Lines"), self.o_lead, self.o_align):
             gl.addWidget(w)
         self.opt_widgets["text"] = g
         self.o_size.valueChanged.connect(self.text_opts_changed)
         self.o_bold.toggled.connect(self.text_opts_changed)
         self.o_italic.toggled.connect(self.text_opts_changed)
         self.o_font.currentFontChanged.connect(self.text_opts_changed)
+        self.o_track.valueChanged.connect(self.text_opts_changed)
+        self.o_lead.valueChanged.connect(self.text_opts_changed)
+        self.o_align.currentIndexChanged.connect(self.text_opts_changed)
+        self.o_erase = self._spin(0.2, 200, 4, 0.5, 1, " mm")
+        self.o_erase.valueChanged.connect(lambda x: setattr(self.v.tools["eraser"], "size_mm", x))
+        g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0); gl.addWidget(QLabel("Eraser size")); gl.addWidget(self.o_erase)
+        self.opt_widgets["eraser"] = g
+        self.o_prof = QComboBox()
+        self.o_prof.addItems(["Width profile …"] + list(__import__("vkit.looks", fromlist=["PROFILES"]).PROFILES))
+        self.o_prof.setToolTip("Put a ready width profile on the selected lines")
+        self.o_prof.activated.connect(lambda i: (set_profile(self.v, self.o_prof.itemText(i)) if i > 0 else None, self.o_prof.setCurrentIndex(0)))
+        g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0); gl.addWidget(self.o_prof)
+        self.opt_widgets["width"] = g
         # node buttons
         g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0)
         for text, tip, op in (("+ Node", "Add node (double-click a line)", "add_nodes"), ("− Node", "Delete selected nodes (Delete)", "delete_nodes"),
@@ -584,6 +850,7 @@ class Main(QMainWindow):
         self.act(em, "PNG image…", lambda: self.export("png"))
         self.act(em, "PDF…", lambda: self.export("pdf"))
         self.act(em, "EPS (Illustrator, Inkscape)…", lambda: self.export("eps"))
+        self.act(em, "EPS in CMYK (for print shops)…", lambda: self.export("eps", cmyk=True))
         self.act(em, "AI (Adobe Illustrator)…", lambda: self.export("ai"))
         self.act(em, "All artboards…", self.export_artboards, "Ctrl+Alt+E")
         fm.addSeparator()
@@ -647,6 +914,23 @@ class Main(QMainWindow):
         self.act(tm, "Rotate 90° right", lambda: ops.rotate(v, 90))
         self.act(tm, "Rotate 90° left", lambda: ops.rotate(v, -90))
         self.act(tm, "Rotate 180°", lambda: ops.rotate(v, 180))
+        xm = mb.addMenu("Effe&ct")
+        self.act(xm, "Drop shadow…", lambda: self.fx_dialog("shadow"))
+        self.act(xm, "Outer glow…", lambda: self.fx_dialog("glow"))
+        self.act(xm, "Gaussian blur…", lambda: self.fx_dialog("blur"))
+        xm.addSeparator()
+        self.act(xm, "Remove effects", lambda: remove_fx(v))
+        xm.addSeparator()
+        self.act(xm, "Warp (arc, flag, wave, twist …)…", lambda: self._need_sel(WarpDialog))
+        self.act(xm, "3D extrude…", lambda: self._need_sel(ExtrudeDialog))
+        self.act(xm, "Gradient mesh…", lambda: self._need_sel(MeshDialog))
+        xm.addSeparator()
+        self.act(xm, "Appearance panel (more fills and outlines)", lambda: self.open_section("Appearance"))
+        self.act(xm, "Brushes panel", lambda: self.open_section("Brushes"))
+        self.act(xm, "Expand appearance (make normal shapes)", lambda: expand_appearance(v))
+        xm.addSeparator()
+        self.act(xm, "Fill colour in CMYK…", lambda: self.cmyk_colour("fill"))
+        self.act(xm, "Outline colour in CMYK…", lambda: self.cmyk_colour("stroke"))
         sm = mb.addMenu("&Pathfinder")
         for t, _tip, m in (("Unite", "Join into one shape", "weld"), ("Minus front", "The shapes in front cut away from the back shape", "front_minus_back"),
                           ("Intersect", "Keep only the overlapping part", "intersect"), ("Exclude", "Remove the overlapping parts", "exclude"),
@@ -680,32 +964,37 @@ class Main(QMainWindow):
         ta.setText("Side panels (all)")
         vm.addAction(ta)
         wm = vm.addMenu("Windows")                      # turn single panels on and off (remembered)
+        self.windows_menu = wm
         qs = QSettings("Digonto", "Vector")
         for title, box in list(self.sections.items()) + [("Tools", self.d_tools)]:
             a = QAction(title, self, checkable=True)
-            on = str(qs.value("panel_" + title, "true")).lower() != "false"
+            key = "panel_" + title if title == "Tools" else "panel2_" + title       # new look: side panels closed at first
+            on = str(qs.value(key, "true" if title == "Tools" else "false")).lower() != "false"
             a.setChecked(on)
             box.setVisible(on)
 
-            def toggle(checked, b=box, t=title):
+            def toggle(checked, b=box, t=title, k=key):
                 b.setVisible(checked)
-                QSettings("Digonto", "Vector").setValue("panel_" + t, "true" if checked else "false")
+                QSettings("Digonto", "Vector").setValue(k, "true" if checked else "false")
+                self._more_visible()
             a.toggled.connect(toggle)
             wm.addAction(a)
         wm.addSeparator()
         for label, key, fn in (("Colour palette (bottom)", "palette", lambda on: self.palette.setVisible(on)),
                                ("Rulers", "rulers", lambda on: [r.setVisible(on) for r in self.rulers]),
-                               ("Options bar", "propbar", lambda on: self.propbar.setVisible(on))):
+                               ("Options bar", "propbar", lambda on: (setattr(self, "_optbar_on", on),
+                                                                      self.propbar.setVisible(on and self._cur_opt in self.opt_widgets)))):
             a = QAction(label, self, checkable=True)
-            on = str(qs.value("panel_" + key, "true")).lower() != "false"
+            on = str(qs.value("panel2_" + key, "false" if key in ("palette", "rulers") else "true")).lower() != "false"
             a.setChecked(on)
             fn(on)
 
             def tg(checked, f=fn, k=key):
                 f(checked)
-                QSettings("Digonto", "Vector").setValue("panel_" + k, "true" if checked else "false")
+                QSettings("Digonto", "Vector").setValue("panel2_" + k, "true" if checked else "false")
             a.toggled.connect(tg)
             wm.addAction(a)
+        self._more_visible()
         wm.addSeparator()
         wm.addAction(QAction("Show all panels", self, triggered=lambda: [x.setChecked(True) for x in wm.actions() if x.isCheckable()]))
 
@@ -721,6 +1010,10 @@ class Main(QMainWindow):
     # ------------------------------------------------------------------ windows
     def set_wireframe(self, on):
         VItem.wire = bool(on)
+        from vkit.model import apply_fx
+        for it in self.v.scene_.items():
+            if isinstance(it, VItem) and getattr(it, "fx", None):
+                apply_fx(it)
         self.v.viewport().update()
 
     def restore_layout(self):
@@ -728,8 +1021,6 @@ class Main(QMainWindow):
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
-        if hasattr(self, "d_side"):          # side panels follow the window size
-            self.inner.resizeDocks([self.d_side], [ui.dock_width_for(self.width(), self.stack.minimumSizeHint().width())], Qt.Horizontal)
 
     # ------------------------------------------------------------------ tools
     def show_panel(self, title):
@@ -749,6 +1040,8 @@ class Main(QMainWindow):
             w.setVisible(k == name)
         self.opt_none.setVisible(name not in self.opt_widgets)
         self.lbl_hint.setText(HINTS.get(name, ""))
+        self.propbar.setToolTip(HINTS.get(name, ""))
+        self.propbar.setVisible(getattr(self, "_optbar_on", True) and name in self.opt_widgets)    # only when the tool has options
 
     def on_tool_request(self, name):
         if name == "_style_changed":
@@ -761,7 +1054,7 @@ class Main(QMainWindow):
             self.use_tool("node")
         t = self.v.tools["node"]
         if t.item is None:
-            self.statusBar().showMessage("Select a shape first", 3000)
+            self.toast("Select a shape first", 3000)
             return
         getattr(t, op)()
 
@@ -769,7 +1062,9 @@ class Main(QMainWindow):
         if self._busy:
             return
         self.v.text_opt.update({"family": self.o_font.currentFont().family(), "size": self.o_size.value() * 96.0 / 72.0,
-                                "bold": self.o_bold.isChecked(), "italic": self.o_italic.isChecked()})
+                                "bold": self.o_bold.isChecked(), "italic": self.o_italic.isChecked(),
+                                "tracking": self.o_track.value(), "leading": self.o_lead.value(),
+                                "align": ("left", "center", "right")[self.o_align.currentIndex()]})
         self.v.tools["text"].restyle_selected()
 
     # ------------------------------------------------------------------ panels <-> selection
@@ -798,6 +1093,10 @@ class Main(QMainWindow):
             self.f_c2.setVisible(fill["type"] in ("linear", "radial"))
             self.f_angle.setEnabled(fill["type"] == "linear")
             self.palette.set_current(fill["c1"] if fill["type"] != "none" else None, st["color"] if not none else None)
+            if hasattr(self, "sw_btns"):
+                self._paint_swatches(fill["c1"] if fill["type"] != "none" else None)
+                self.sw_slider.setValue(0 if none else int(round(st["width"] / PX_PER_MM * 72.0 / 25.4 * 2)))
+                self.sw_val.setText(f"{self.sw_slider.value() / 2:g} pt")
             self.colour.set_colors(fill["c1"], st["color"] if st["color"] not in (None, "none") else "#000000")
         finally:
             self._busy = False
@@ -883,7 +1182,7 @@ class Main(QMainWindow):
         finally:
             QApplication.restoreOverrideCursor()
         if n:
-            self.statusBar().showMessage(f"Traced into {n} shape layer(s) - use Ungroup to edit each colour", 6000)
+            self.toast(f"Traced into {n} shape layer(s) - use Ungroup to edit each colour", 6000)
 
     def geo_edit(self, which):
         if self._busy or not self.v.selected():
@@ -912,6 +1211,13 @@ class Main(QMainWindow):
                     w.setValue(val / PX_PER_MM)
             for w in (self.px, self.py, self.pw, self.ph):
                 w.setEnabled(bool(s))
+            if hasattr(self, "sz_w"):
+                if s:
+                    r = union_rect(s)
+                    self.sz_w.setValue(r.width() / PX_PER_MM)
+                    self.sz_h.setValue(r.height() / PX_PER_MM)
+                for w in (self.sz_w, self.sz_h, self.sw_slider):
+                    w.setEnabled(bool(s))
         finally:
             self._busy = False
         self.lbl_sel.setText(f"{len(s)} selected" if s else "Nothing selected")
@@ -926,12 +1232,20 @@ class Main(QMainWindow):
             rec["name"] = name if self.v.path else rec["name"]
             self.dtabs.setTabText(self._cur, rec["name"] + (" *" if self.v.dirty else ""))
             self.dtabs.setTabToolTip(self._cur, self.v.path or rec["name"])
+        fr = getattr(self, "_dg_frame", None)
+        if fr is not None:
+            fr.set_subtitle("· " + (os.path.basename(self.v.path) if self.v.path else (self.docs[self._cur]["name"] if 0 <= self._cur < len(self.docs) else name))
+                            + (" *" if self.v.dirty else ""))
+        if hasattr(self, "size_lbl"):
+            self._info()
 
     def on_cursor(self, p):
         self.lbl_pos.setText(f"X {p.x() / PX_PER_MM:.1f}  Y {p.y() / PX_PER_MM:.1f} mm")
+        self._info(p)
 
     def on_zoom(self, z):
         self.lbl_zoom.setText(f"{z * 100:.0f} %")
+        self._info()
 
     def context_menu(self, pos):
         if self.v.tool_name not in ("select", "node"):
@@ -1005,7 +1319,11 @@ class Main(QMainWindow):
         self.docs[-1].update(self._rec_from_view())
         self._switching = True
         self._cur = len(self.docs) - 1
-        self.dtabs.addTab("")
+        i = self.dtabs.addTab("")
+        if self._dgf is not None:            # our x in the tab's top-right corner
+            rec = self.docs[-1]
+            self.dtabs.setTabButton(i, QTabBar.RightSide, self._dgf.CornerClose(
+                lambda _=False, r=rec: self.close_tab(self.docs.index(r)) if r in self.docs else None))
         self.dtabs.setCurrentIndex(self._cur)
         self._switching = False
         self.on_doc()
@@ -1061,13 +1379,19 @@ class Main(QMainWindow):
     def show_start(self):
         self.start.refresh()
         self.centre.setCurrentIndex(0)
-        for k in ("save", "export", "print"):
-            self.file_actions[k].setEnabled(False)
+        for k in ("save", "export", "undo", "redo"):
+            if k in self.rail.buttons:
+                self.rail.buttons[k].setEnabled(False)
+        self.d_side.setVisible(False)
+        self.size_lbl.setText("")
 
     def show_work(self):
         self.centre.setCurrentIndex(1)
-        for k in ("save", "export", "print"):
-            self.file_actions[k].setEnabled(True)
+        for k in ("save", "export", "undo", "redo"):
+            if k in self.rail.buttons:
+                self.rail.buttons[k].setEnabled(True)
+        self.d_side.setVisible(True)
+        self._info()
 
     def start_new(self):
         if self.centre.currentIndex() == 0:          # from the start screen: the empty A4 page that is ready
@@ -1083,8 +1407,8 @@ class Main(QMainWindow):
         for label, kind in (("SVG …", "svg"), ("PNG image …", "png"), ("PDF …", "pdf"), ("EPS (Illustrator, Inkscape) …", "eps"),
                             ("AI (Adobe Illustrator) …", "ai")):
             m.addAction(label, lambda k=kind: self.export(k))
-        w = self.tools_bar.widgetForAction(self.file_actions["export"])
-        m.exec(w.mapToGlobal(w.rect().topRight()) if w else self.cursor().pos())
+        b = self.rail.buttons.get("settings")
+        m.exec(b.mapToGlobal(b.rect().bottomLeft()) if b else self.cursor().pos())
 
     def dragEnterEvent(self, ev):
         if ev.mimeData().hasUrls():
@@ -1197,7 +1521,7 @@ class Main(QMainWindow):
     def delete_artboard(self):
         pg = self.v.page
         if len(pg.boards) < 2:
-            self.statusBar().showMessage("A document keeps at least one artboard", 3000)
+            self.toast("A document keeps at least one artboard", 3000)
             return
         del pg.boards[pg.active]
         pg.active = max(0, pg.active - 1)
@@ -1263,7 +1587,7 @@ class Main(QMainWindow):
         finally:
             v.page.active = keep
             v.viewport().update()
-        self.statusBar().showMessage(f"Exported {len(v.page.boards)} artboards to {done}", 6000)
+        self.toast(f"Exported {len(v.page.boards)} artboards to {done}", 6000)
 
     def page_setup(self):
         d = PageDialog(self, "Page size", self.v.page.w_mm, self.v.page.h_mm)
@@ -1305,13 +1629,18 @@ class Main(QMainWindow):
                 self.v.path = None
                 self.v.fit_page()
                 self.v.docChanged.emit()
-                self.statusBar().showMessage(f"Imported {n} shapes. {note} Use Save as to keep it.", 9000)
+                self.toast(f"Imported {n} shapes. {note} Use Save as to keep it.", 9000)
                 return
             if p.lower().endswith(".svg"):
                 self.v.new_document()
                 with open(p, encoding="utf-8", errors="replace") as f:
                     page, n, lays = import_svg(f.read(), self.v.scene_, with_layers=True)
                 self.v.page = page
+                for it in top_level(self.v.scene_):       # objects outside any SVG layer go to the current layer
+                    if it.layer is None:
+                        it.layer = (lays[-1]["id"] if lays else self.v.cur_layer)
+                if 0 <= self._cur < len(self.docs):
+                    self.docs[self._cur]["name"] = os.path.basename(p)     # the tab shows the file name (Save asks where)
                 if lays:                                  # Inkscape / Illustrator layers
                     self.v.layers = lays
                     self.v.cur_layer = lays[-1]["id"]
@@ -1323,7 +1652,7 @@ class Main(QMainWindow):
                 self.v.path = None
                 self.v.fit_page()
                 self.v.docChanged.emit()
-                self.statusBar().showMessage(f"Imported {n} shapes from SVG - use Save as to keep it", 6000)
+                self.toast(f"Imported {n} shapes from SVG - use Save as to keep it", 6000)
                 return
             with open(p, encoding="utf-8") as f:
                 data = json.load(f)
@@ -1368,7 +1697,7 @@ class Main(QMainWindow):
         self.v.dirty = False
         add_recent(p)
         self.on_doc()
-        self.statusBar().showMessage("Saved " + p, 4000)
+        self.toast("Saved " + p, 4000)
         return True
 
     def _import_vector_file(self, p):
@@ -1422,13 +1751,52 @@ class Main(QMainWindow):
         ops.normalize_z(self.v)
         ops.select(self.v, new)
         self.v.commit("Import SVG")
-        self.statusBar().showMessage(f"Imported {n} shapes. {note}", 8000)
+        self.toast(f"Imported {n} shapes. {note}", 8000)
 
-    def export(self, kind, selection=False):
+    def _need_sel(self, cls):
+        if not self.v.selected():
+            self.toast("Select the objects first", 3000)
+            return
+        cls(self, self.v).exec()
+
+    def open_section(self, title):
+        b = self.sections.get(title)
+        if b is None:
+            return
+        b.setVisible(True)
+        QSettings("Digonto", "Vector").setValue("panel2_" + title, "true")
+        for a in self.windows_menu.actions():
+            if a.text() == title:
+                a.setChecked(True)
+        if hasattr(b, "set_collapsed"):
+            b.set_collapsed(False)
+        self._more_visible()
+
+    def fx_dialog(self, kind):
+        if not self.v.selected():
+            self.toast("Select the objects first", 3000)
+            return
+        FxDialog(self, self.v, kind).exec()
+
+    def cmyk_colour(self, which):
+        lf = self.first_leaf()
+        src = (lf.fill if which == "fill" else lf.stroke) if lf else (self.v.fill if which == "fill" else self.v.stroke)
+        col = src.get("c1" if which == "fill" else "color") or "#000000"
+        d = CmykDialog(self, col if col != "none" else "#000000", src.get("cmyk"))
+        if not d.exec():
+            return
+        if which == "fill":
+            ops.set_style(self.v, fill={"type": "solid", "c1": d.rgb(), "cmyk": list(d.cmyk())}, label="Fill colour (CMYK)")
+        else:
+            cur = lf.stroke["width"] if lf else self.v.stroke["width"]
+            ops.set_style(self.v, stroke={"color": d.rgb(), "cmyk": list(d.cmyk()), "width": cur if cur > 0 else 1.0}, label="Outline colour (CMYK)")
+        self.sync_panel()
+
+    def export(self, kind, selection=False, cmyk=False):
         v = self.v
         items = ops.sel(v) if selection else None
         if selection and not items:
-            self.statusBar().showMessage("Select something first", 3000)
+            self.toast("Select something first", 3000)
             return
         base = os.path.splitext(os.path.basename(v.path))[0] if v.path else "drawing"
         ext = {"svg": "SVG (*.svg)", "png": "PNG image (*.png)", "pdf": "PDF (*.pdf)", "eps": "EPS (*.eps)", "ai": "Adobe Illustrator (*.ai)"}[kind]
@@ -1449,13 +1817,13 @@ class Main(QMainWindow):
                 self.render_png(p, dpi, transparent)
             elif kind == "eps":
                 from vkit import epsai
-                epsai.export_eps(v.scene_, v.page, p, items)
+                epsai.export_eps(v.scene_, v.page, p, items, cmyk=cmyk)
             else:                                   # pdf, and ai (a PDF-compatible file that Illustrator opens)
                 self.render_pdf(p)
         except OSError as e:
             QMessageBox.warning(self, APP_NAME, f"Could not export:\n{e}")
             return
-        self.statusBar().showMessage("Exported " + p, 5000)
+        self.toast("Exported " + p, 5000)
 
     def _render_scene(self, painter, target):
         sel = v_sel = self.v.selected()
@@ -1519,9 +1887,13 @@ class Main(QMainWindow):
                                 "• Text can be edited until you use 'Text → curves'.")
 
     def about(self):
-        QMessageBox.about(self, "About " + APP_NAME,
-                          f"<h3>{APP_NAME} {VERSION}</h3><p>Draw logos, shapes and illustrations with Illustrator-style tools and shortcuts in the Digonto design.</p>"
-                          "<p>Files: .dvec (own format). Import SVG, AI, EPS and PDF. Export SVG, EPS, AI, PDF and PNG.</p><p>For Inkscape and Illustrator use SVG: layers, groups and editable text are kept both ways.</p>")
+        html = ("<p>Draw logos, shapes and illustrations with Illustrator-style tools and shortcuts in the Digonto design.</p>"
+                "<p>Files: .dvec (own format). Import SVG, AI, EPS and PDF. Export SVG, EPS (RGB or CMYK), AI, PDF and PNG.</p>"
+                "<p>For Inkscape and Illustrator use SVG: layers, groups, editable text and effects are kept.</p>")
+        if self._dgf is not None and hasattr(self._dgf, "about_window"):
+            self._dgf.about_window(self, APP_NAME, VERSION, html, self.icon)
+        else:
+            QMessageBox.about(self, "About " + APP_NAME, f"<h3>{APP_NAME} {VERSION}</h3>" + html)
 
     def closeEvent(self, ev):
         if not self.maybe_save():

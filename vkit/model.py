@@ -173,6 +173,7 @@ class VItem(_IsoSelect, QGraphicsPathItem):
         self.fill = dict(DEFAULT_FILL if fill is None else fill)
         self.stroke = dict(DEFAULT_STROKE if stroke is None else stroke)
         self.meta = {}                # e.g. text and font for text shapes
+        self.fx = {}                  # live effect: {"type": "shadow"|"glow"|"blur", ...} (Effect menu)
         self.name = ""
         self.locked = False
         self.hidden = False
@@ -195,6 +196,9 @@ class VItem(_IsoSelect, QGraphicsPathItem):
             self.setBrush(Qt.NoBrush)
         elif f["type"] == "solid":
             self.setBrush(QBrush(QColor(f["c1"])))
+        elif f["type"] == "mesh":                       # gradient mesh: colour points blended across the shape
+            from .looks import mesh_brush
+            self.setBrush(mesh_brush(f, r))
         else:
             a = math.radians(f.get("angle", 0))
             c = r.center()
@@ -217,6 +221,18 @@ class VItem(_IsoSelect, QGraphicsPathItem):
             if d:
                 pen.setDashPattern(d)
             self.setPen(pen)
+        from .looks import parts_bounds, parts, special
+        sp = special(self)
+        if sp or getattr(self, "_lb", None) is not None:
+            self.prepareGeometryChange()
+            self._pc = parts(self) if sp else None          # computed once per change, drawn many times
+            self._lb = parts_bounds(self._pc) if sp else None
+        apply_fx(self)
+
+    def boundingRect(self):
+        lb = getattr(self, "_lb", None)
+        r = super().boundingRect()
+        return r.united(lb) if lb is not None else r
 
     def paint(self, painter, option, widget=None):
         if VItem.wire:                              # wireframe view: outlines only
@@ -225,6 +241,13 @@ class VItem(_IsoSelect, QGraphicsPathItem):
             painter.drawPath(self.path())
             return
         option.state &= ~QStyle.State_Selected      # the tools draw their own selection handles
+        if getattr(self, "_lb", None) is not None:   # Appearance / Width tool / brush: draw every part
+            painter.setRenderHint(painter.RenderHint.Antialiasing)
+            for pa, br, pen in self._pc:
+                painter.setBrush(br if br is not None else Qt.NoBrush)
+                painter.setPen(pen if pen is not None else Qt.NoPen)
+                painter.drawPath(pa)
+            return
         super().paint(painter, option, widget)
 
     def shape(self):                   # clicking inside an unfilled shape should not select it, but its outline should
@@ -247,7 +270,38 @@ class VItem(_IsoSelect, QGraphicsPathItem):
     def to_json(self):
         return {"t": "item", "kind": self.kind, "path": path_to_json(self.path()), "rule": 1 if self.path().fillRule() == Qt.OddEvenFill else 0,
                 "fill": self.fill, "stroke": self.stroke, "opacity": self.opacity(), "name": self.name, "locked": self.locked,
-                "hidden": self.hidden, "layer": self.layer, "meta": self.meta}
+                "hidden": self.hidden, "layer": self.layer, "meta": self.meta, **({"fx": self.fx} if self.fx else {})}
+
+
+def apply_fx(it):
+    """the live effect of an object (drop shadow, outer glow, blur) - drawn by Qt, written to SVG as a filter"""
+    from PySide6.QtWidgets import QGraphicsBlurEffect, QGraphicsDropShadowEffect
+    fx = getattr(it, "fx", None) or {}
+    t = fx.get("type")
+    if not t or VItem.wire:
+        if it.graphicsEffect() is not None:
+            it.setGraphicsEffect(None)
+        return
+    if t == "blur":
+        e = it.graphicsEffect()
+        if not isinstance(e, QGraphicsBlurEffect):
+            e = QGraphicsBlurEffect()
+            it.setGraphicsEffect(e)
+        e.setBlurRadius(float(fx.get("blur", 8)))
+        e.setBlurHints(QGraphicsBlurEffect.QualityHint)
+        return
+    e = it.graphicsEffect()
+    if not isinstance(e, QGraphicsDropShadowEffect):
+        e = QGraphicsDropShadowEffect()
+        it.setGraphicsEffect(e)
+    c = QColor(fx.get("color", "#000000"))
+    c.setAlphaF(max(0.0, min(1.0, float(fx.get("opacity", 0.5)))))
+    e.setColor(c)
+    e.setBlurRadius(float(fx.get("blur", 10)))
+    if t == "glow":
+        e.setOffset(0, 0)
+    else:
+        e.setOffset(float(fx.get("dx", 6)), float(fx.get("dy", 6)))
 
 
 class VGroup(_IsoSelect, QGraphicsItemGroup):
@@ -295,6 +349,9 @@ def item_from_json(d):
     it = VItem(path_from_json(d["path"], d.get("rule", 0)), d["fill"], d["stroke"])
     it.kind = d.get("kind", "path")
     it.meta = d.get("meta", {})
+    it.fx = d.get("fx", {}) or {}
+    if it.fx:
+        apply_fx(it)
     it.name, it.locked = d.get("name", ""), d.get("locked", False)
     it.setOpacity(d.get("opacity", 1))
     it.hidden, it.layer = d.get("hidden", False), d.get("layer")

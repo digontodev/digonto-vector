@@ -106,10 +106,22 @@ def text_path(meta, origin=QPointF(0, 0)):
         p = _text_along(meta, f)
         p.translate(origin)
         return p
+    track = float(meta.get("tracking", 0))           # letter spacing in % of the size (Illustrator: tracking / 10)
+    if track:
+        f.setLetterSpacing(QFont.AbsoluteSpacing, f.pixelSize() * track / 100.0)
     p = QPainterPath()
-    lh = QFontMetricsF_height(f)
-    for i, line in enumerate(meta.get("text", "").split("\n")):
-        p.addText(0, i * lh, f, line)
+    lh = QFontMetricsF_height(f) * float(meta.get("leading", 100)) / 100.0
+    align = meta.get("align", "left")
+    from PySide6.QtGui import QFontMetricsF
+    fm = QFontMetricsF(f)
+    lines = meta.get("text", "").split("\n")
+    widest = max((fm.horizontalAdvance(x) for x in lines), default=0)
+    for i, line in enumerate(lines):
+        x = 0.0
+        if align in ("center", "right"):
+            w = fm.horizontalAdvance(line)
+            x = (widest - w) / (2 if align == "center" else 1)
+        p.addText(x, i * lh, f, line)
     a = meta.get("angle", 0)
     if a:
         p = QTransform().rotate(a).map(p)              # turned around the start of the first baseline
@@ -1096,7 +1108,8 @@ class TextTool(Tool):
             if isinstance(it, VItem) and it.kind == "text":
                 old = text_path(it.meta)
                 origin = it.path().boundingRect().topLeft() - old.boundingRect().topLeft()
-                it.meta.update({k: self.v.text_opt[k] for k in ("family", "size", "bold", "italic")})
+                it.meta.update({k: self.v.text_opt[k] for k in ("family", "size", "bold", "italic", "tracking", "leading", "align")
+                                if k in self.v.text_opt})
                 it.set_path(text_path(it.meta, origin))
                 changed = True
         if changed:

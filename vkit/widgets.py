@@ -191,72 +191,52 @@ class Palette(QWidget):
 
 
 # ------------------------------------------------------------------ tool icons (drawn, so no image files are needed)
-def tool_icon(name):
-    pm = QPixmap(32, 32)
+_D = 'stroke-dasharray="3 3"'
+TOOL_SVG = {
+    "select": '<path d="M5 3l14 8-6 2-2 6z"/>',
+    "node": '<path d="M12 2l3 3-3 3-3-3z"/><path d="M5 21c1-7 5-11 7-13M19 21c-1-7-5-11-7-13"/><circle cx="12" cy="5" r="1"/>',
+    "pen": '<path d="M12 19l7-7 3 3-7 7zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18zM2 2l7.6 7.6"/><circle cx="11" cy="11" r="2"/>',
+    "rect": '<rect x="4" y="5" width="16" height="14" rx="1"/>',
+    "ellipse": '<circle cx="12" cy="12" r="8"/>',
+    "polygon": '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>',
+    "star": '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    "line": '<path d="M5 19L19 5"/>',
+    "pencil": '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
+    "eraser": '<path d="M4 16l9-9 7 7-6 6H8z"/><path d="M8.5 11.5l5 5"/>',
+    "scissors": '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/>',
+    "knife": '<path d="M3 21L15 9l4-6 2 2-6 4L3 21z"/><path d="M13 11l2 2"/>',
+    "text": '<path d="M5 5h14M12 5v14"/>',
+    "eyedropper": '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+    "shapebuilder": '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/><path d="M12 7v10" stroke-opacity="0.6"/>',
+    "artboard": '<path d="M6 2v14h16M2 6h14v16"/>',
+    "zoom": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/>',
+    "hand": '<path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/>'
+            '<path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/>',
+}
+
+
+def _svg_pm(body, color, size=18):
+    from PySide6.QtCore import QByteArray
+    from PySide6.QtSvg import QSvgRenderer
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" '
+           f'stroke-linecap="round" stroke-linejoin="round">{body}</svg>')
+    r = QSvgRenderer(QByteArray(svg.encode()))
+    pm = QPixmap(size * 2, size * 2)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing)
-    ink = QColor("#1E2B25")
-    green = QColor("#C2395C")
-    pen = QPen(ink, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
-    p.setPen(pen)
-    if name == "select":
-        poly = QPolygonF([QPointF(9, 5), QPointF(9, 24), QPointF(14, 19.5), QPointF(17.5, 27), QPointF(20.5, 25.7), QPointF(17, 18.5), QPointF(23.5, 18.5)])
-        p.setBrush(QColor("white")); p.drawPolygon(poly)
-    elif name == "node":
-        path = QPainterPath(QPointF(5, 25)); path.cubicTo(10, 4, 22, 4, 27, 20)
-        p.setPen(QPen(green, 2)); p.drawPath(path)
-        p.setPen(pen); p.setBrush(QColor("white"))
-        for pt in (QPointF(5, 25), QPointF(27, 20)):
-            p.drawRect(QRectF(pt.x() - 3, pt.y() - 3, 6, 6))
-        p.setBrush(green); p.drawEllipse(QPointF(16, 9.5), 3, 3)
-    elif name == "pen":
-        poly = QPolygonF([QPointF(16, 3), QPointF(24, 14), QPointF(19, 22), QPointF(13, 22), QPointF(8, 14)])
-        p.setBrush(QColor("white")); p.drawPolygon(poly)
-        p.drawLine(16, 22, 16, 29); p.setBrush(green); p.drawEllipse(QPointF(16, 14), 2.2, 2.2)
-    elif name == "rect":
-        p.setBrush(QColor("#DBC6EB")); p.drawRoundedRect(QRectF(5, 8, 22, 16), 2, 2)
-    elif name == "ellipse":
-        p.setBrush(QColor("#DBC6EB")); p.drawEllipse(QRectF(4, 7, 24, 18))
-    elif name == "polygon":
-        pts = [QPointF(16 + 11 * math.cos(-math.pi / 2 + i * math.pi / 3), 16 + 11 * math.sin(-math.pi / 2 + i * math.pi / 3)) for i in range(6)]
-        p.setBrush(QColor("#DBC6EB")); p.drawPolygon(QPolygonF(pts))
-    elif name == "star":
-        pts = []
-        for i in range(10):
-            r = 12 if i % 2 == 0 else 5.2
-            a = -math.pi / 2 + i * math.pi / 5
-            pts.append(QPointF(16 + r * math.cos(a), 16.5 + r * math.sin(a)))
-        p.setBrush(QColor("#DBC6EB")); p.drawPolygon(QPolygonF(pts))
-    elif name == "line":
-        p.drawLine(6, 26, 26, 6)
-        p.setBrush(QColor("white")); p.drawEllipse(QPointF(6, 26), 2.5, 2.5); p.drawEllipse(QPointF(26, 6), 2.5, 2.5)
-    elif name == "pencil":
-        path = QPainterPath(QPointF(4, 25)); path.cubicTo(8, 14, 12, 28, 16, 17); path.cubicTo(18, 12, 24, 14, 28, 8)
-        p.setPen(QPen(green, 2.2, Qt.SolidLine, Qt.RoundCap)); p.drawPath(path)
-    elif name == "text":
-        f = QFont("Sans Serif"); f.setBold(True); f.setPixelSize(26)
-        p.setFont(f); p.setPen(ink); p.drawText(QRectF(0, 0, 32, 32), Qt.AlignCenter, "T")
-    elif name == "eyedropper":
-        p.drawLine(8, 24, 18, 14)
-        p.setBrush(QColor("#FFFFFF")); p.drawPolygon(QPolygonF([QPointF(5, 27), QPointF(8, 20), QPointF(12, 24)]))
-        p.save(); p.translate(21, 11); p.rotate(45); p.setBrush(green); p.drawRoundedRect(QRectF(-3, -8, 6, 16), 2, 2); p.restore()
-    elif name == "shapebuilder":
-        p.setBrush(QColor("white")); p.drawEllipse(QPointF(12, 15), 8, 8); p.drawEllipse(QPointF(20, 15), 8, 8)
-        p.setPen(QPen(green, 2)); p.drawLine(QPointF(6, 26), QPointF(26, 26))
-        p.setBrush(green); p.drawEllipse(QPointF(26, 26), 2.4, 2.4)
-    elif name == "artboard":
-        p.setBrush(QColor("white")); p.drawRect(QRectF(9, 9, 14, 14))
-        for a, b in (((9, 3), (9, 7)), ((23, 25), (23, 29)), ((3, 9), (7, 9)), ((25, 23), (29, 23))):
-            p.drawLine(QPointF(*a), QPointF(*b))
-        p.setPen(QPen(green, 1.6)); p.drawLine(QPointF(9, 3), QPointF(9, 29)); p.drawLine(QPointF(3, 23), QPointF(29, 23))
-    elif name == "zoom":
-        p.setBrush(QColor("white")); p.drawEllipse(QPointF(13, 13), 8, 8)
-        p.setPen(QPen(ink, 3, Qt.SolidLine, Qt.RoundCap)); p.drawLine(19, 19, 27, 27)
-    elif name == "hand":
-        p.setBrush(QColor("white"))
-        p.drawRoundedRect(QRectF(9, 13, 14, 12), 4, 4)
-        for x, top in ((10.5, 7), (14, 5), (17.5, 5), (21, 8)):
-            p.drawRoundedRect(QRectF(x, top, 3, 14), 1.5, 1.5)
+    r.render(p)
     p.end()
-    return QIcon(pm)
+    pm.setDevicePixelRatio(2)
+    return pm
+
+
+def tool_icon(name):
+    """thin line icons like the prototype: light, the active tool amber"""
+    from PySide6.QtGui import QIcon
+    body = TOOL_SVG.get(name, TOOL_SVG["select"])
+    ic = QIcon()
+    ic.addPixmap(_svg_pm(body, "#F3EAF7"), QIcon.Normal, QIcon.Off)
+    ic.addPixmap(_svg_pm(body, "#FFD08A"), QIcon.Normal, QIcon.On)
+    ic.addPixmap(_svg_pm(body, "#7E6F98"), QIcon.Disabled, QIcon.Off)
+    return ic
+
