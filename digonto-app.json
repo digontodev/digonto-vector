@@ -1,14 +1,16 @@
 {
   "slug": "digonto-vector",
   "name": "Digonto Vector",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "comment": "Draw logos, shapes and illustrations - easy like CorelDRAW",
   "entry": "digonto_vector.py",
   "files": [
     "digonto_vector.py",
     "digonto_ui.py",
     "digonto_frame.py",
+    "digonto_dock.py",
     "vkit",
+    "logokit",
     "assets",
     "requirements.txt",
     "README.txt"
