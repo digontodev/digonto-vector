@@ -267,34 +267,44 @@ class Main(QMainWindow):
         self.colour.colourPicked.connect(self.colour_picked)
         self.history = HistoryPanel(v)
         self.layers_panel = LayersPanel(v)
-        self.stack = ui.PanelStack("Digonto", "Vector")
-        self.sections = {}
-
-        def section(title, w):
-            self.sections[title] = self.stack.add(title, w)
-        section("Properties", self._panel_props())
-        section("Colour", self.colour)
-        section("History", self.history)
-        section("Navigator", self.navigator)
-        section("Artboards", self._panel_artboards())
-        section("Align", self._panel_align())
-        section("Pathfinder", self._panel_shaping())
-        section("Effects", self._panel_effects())
+        # Adobe-style panels (digonto_dock): a column of panels + an icon strip; the Window menu opens / closes them
+        import digonto_dock
+        self.dock = D = digonto_dock.DockArea("Digonto", "Vector")
         self.symbols = SymbolsPanel(v)
-        section("Symbols", self.symbols)
         self.appearance = AppearancePanel(v)
-        section("Appearance", self.appearance)
         self.brushes = BrushesPanel(v)
-        section("Brushes", self.brushes)
-        self.stack.restore()
-        ui.shrinkable(self.stack)
+        fill_box, size_box = self._side_column()
+        I = {"fill": "M12 3l7 8a7 7 0 1 1-14 0z", "size": "M4 4h6M4 4v6M20 20h-6M20 20v-6M4 4l16 16",
+             "layers": "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", "props": "M4 6h16M4 12h16M4 18h10",
+             "colour": "M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8zM7.5 11h.01M10 7h.01M15 7h.01",
+             "history": "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3", "nav": "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15",
+             "art": "M3 7h18M3 17h18M7 3v18M17 3v18", "align": "M4 3v18M8 7h12M8 15h7", "path": "M4 4h10v10H4zM10 10h10v10H10z",
+             "fx": "M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+             "sym": "M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6L12 16.8 6.7 19.6l1.1-6L3.4 9.4l6-.8z", "app": "M4 5h16v4H4zM4 11h16v4H4zM4 17h10",
+             "brush": "M14 4l6 6-8 8c-1 1-3 1-4 0l-2-2c-1-1-1-3 0-4zM4 20c0-2 1-3 3-3"}
+        D.add("fill", "Fill & Stroke", fill_box, icon=I["fill"])
+        D.add("transform", "Transform", size_box, icon=I["size"])
+        D.add("layers", "Layers", self.layers_panel, icon=I["layers"], stretch=True, shortcut="F7")
+        D.add("properties", "Properties", self._panel_props(), icon=I["props"], where="icon", shortcut="Ctrl+F8")
+        D.add("colour", "Colour", self.colour, icon=I["colour"], where="icon", shortcut="F6")
+        D.add("align", "Align", self._panel_align(), icon=I["align"], where="icon", shortcut="Shift+F7")
+        D.add("pathfinder", "Pathfinder", self._panel_shaping(), icon=I["path"], where="icon", shortcut="Ctrl+Shift+F9")
+        D.add("appearance", "Appearance", self.appearance, icon=I["app"], where="icon")
+        D.add("effects", "Effects", self._panel_effects(), icon=I["fx"], where="icon")
+        D.add("brushes", "Brushes", self.brushes, icon=I["brush"], where="icon")
+        D.add("symbols", "Symbols", self.symbols, icon=I["sym"], where="icon")
+        D.add("artboards", "Artboards", self._panel_artboards(), icon=I["art"], where="icon")
+        D.add("history", "History", self.history, icon=I["history"], where="icon")
+        D.add("navigator", "Navigator", self.navigator, icon=I["nav"], where="icon")
+        D.finish()
         self.d_side = QDockWidget("Panels", self.inner)
         self.d_side.setObjectName("Panels")
         self.d_side.setTitleBarWidget(QWidget())
         self.d_side.setFeatures(QDockWidget.NoDockWidgetFeatures)
-        self.d_side.setWidget(self._side_column())
-        self.d_side.setFixedWidth(270)
+        self.d_side.setWidget(D)
         self.inner.addDockWidget(Qt.RightDockWidgetArea, self.d_side)
+        D.changed.connect(self._fit_side)
+        self._fit_side()
 
         self.statusBar().hide()              # the prototype has no status bar: short messages float over the drawing
         self._toast = None
@@ -373,20 +383,19 @@ class Main(QMainWindow):
 
     def _side_column(self):
         from PySide6.QtWidgets import QScrollArea
+        """the two always-there panels: Fill & Stroke, Transform (size)"""
         side = QWidget()
-        side.setObjectName("dgVecSide")
-        side.setStyleSheet("/*dg-keep*/QWidget#dgVecSide{background:transparent; border-left:1px solid rgba(255,255,255,0.10);}")
         sv = QVBoxLayout(side)
-        sv.setContentsMargins(14, 14, 14, 14)
+        sv.setContentsMargins(0, 0, 0, 0)
         sv.setSpacing(8)
         # FILL
         sv.addWidget(self._title("FILL"))
         row = QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(6)
         self.sw_btns = []
         for c in self.SWATCHES:
             b = QPushButton()
-            b.setFixedSize(30, 30)
+            b.setFixedSize(28, 28)
             b.setCursor(Qt.PointingHandCursor)
             b.setFocusPolicy(Qt.NoFocus)
             b.setToolTip("No fill (Shift+click: no outline)" if c is None else f"{c} - click: fill, Shift+click: outline")
@@ -394,7 +403,7 @@ class Main(QMainWindow):
             row.addWidget(b)
             self.sw_btns.append((c, b))
         more = QPushButton("+")
-        more.setFixedSize(30, 30)
+        more.setFixedSize(28, 28)
         more.setToolTip("Other colour … (Shift+click: outline). CMYK in the Effect menu")
         more.setCursor(Qt.PointingHandCursor)
         more.setFocusPolicy(Qt.NoFocus)
@@ -426,10 +435,10 @@ class Main(QMainWindow):
         self.sw_slider.valueChanged.connect(self._stroke_width)
         self.sw_slider.sliderReleased.connect(lambda: self._stroke_width(self.sw_slider.value(), True))
         sv.addWidget(self.sw_slider)
-        # SIZE
-        sv.addSpacing(4)
-        sv.addWidget(self._title("SIZE"))
-        r3 = QHBoxLayout()
+        # SIZE (own panel: Transform)
+        size_box = QWidget()
+        r3 = QHBoxLayout(size_box)
+        r3.setContentsMargins(0, 0, 0, 0)
         r3.setSpacing(8)
         self.sz_w, self.sz_h = QDoubleSpinBox(), QDoubleSpinBox()
         for sp, pre, key in ((self.sz_w, "W ", "w"), (self.sz_h, "H ", "h")):
@@ -442,21 +451,11 @@ class Main(QMainWindow):
             sp.setToolTip("Width / height of the selection (keeps the proportions when 'Keep proportions' is on in Properties)")
             sp.editingFinished.connect(lambda k=key: self._size_edit(k))
             r3.addWidget(sp)
-        sv.addLayout(r3)
-        # OBJECTS
-        sv.addSpacing(4)
-        sv.addWidget(self._title("OBJECTS"))
-        sv.addWidget(self.layers_panel, 2)
-        self.more_panels = QScrollArea()
-        self.more_panels.setWidgetResizable(True)
-        self.more_panels.setFrameShape(QScrollArea.NoFrame)
-        self.more_panels.setWidget(self.stack)
-        self.more_panels.setStyleSheet("/*dg-keep*/QScrollArea{background:transparent; border:none;}")
-        sv.addWidget(self.more_panels, 3)
-        return side
+        return side, size_box
 
-    def _more_visible(self):
-        self.more_panels.setVisible(any(b.isVisibleTo(self.stack) for b in self.sections.values()))
+    def _fit_side(self):
+        """the right dock is exactly as wide as icon strip + panel column"""
+        self.d_side.setFixedWidth(self.dock.sizeHint().width())
 
     def _swatch(self, c, outline=None):
         from PySide6.QtWidgets import QApplication as _A
@@ -961,47 +960,30 @@ class Main(QMainWindow):
         self.act(vm, "Wireframe view (outline)", self.set_wireframe, "Ctrl+Y", checkable=True)
         vm.addSeparator()
         ta = self.d_side.toggleViewAction()
-        ta.setText("Side panels (all)")
+        ta.setText("Show panels")
         vm.addAction(ta)
-        wm = vm.addMenu("Windows")                      # turn single panels on and off (remembered)
+        # Window: every panel (tick = open), like Illustrator
+        wm = mb.addMenu("&Window")
         self.windows_menu = wm
-        qs = QSettings("Digonto", "Vector")
-        for title, box in list(self.sections.items()) + [("Tools", self.d_tools)]:
-            a = QAction(title, self, checkable=True)
-            key = "panel_" + title if title == "Tools" else "panel2_" + title       # new look: side panels closed at first
-            on = str(qs.value(key, "true" if title == "Tools" else "false")).lower() != "false"
-            a.setChecked(on)
-            box.setVisible(on)
-
-            def toggle(checked, b=box, t=title, k=key):
-                b.setVisible(checked)
-                QSettings("Digonto", "Vector").setValue(k, "true" if checked else "false")
-                self._more_visible()
-            a.toggled.connect(toggle)
-            wm.addAction(a)
+        self.dock.fill_window_menu(wm)
         wm.addSeparator()
-        for label, key, fn in (("Colour palette (bottom)", "palette", lambda on: self.palette.setVisible(on)),
+        qs = QSettings("Digonto", "Vector")
+        for label, key, fn in (("Tools", "Tools", lambda on: self.d_tools.setVisible(on)),
+                               ("Colour palette (bottom)", "palette", lambda on: self.palette.setVisible(on)),
                                ("Rulers", "rulers", lambda on: [r.setVisible(on) for r in self.rulers]),
                                ("Options bar", "propbar", lambda on: (setattr(self, "_optbar_on", on),
                                                                       self.propbar.setVisible(on and self._cur_opt in self.opt_widgets)))):
             a = QAction(label, self, checkable=True)
-            on = str(qs.value("panel2_" + key, "false" if key in ("palette", "rulers") else "true")).lower() != "false"
+            k = "panel_Tools" if key == "Tools" else "panel2_" + key
+            on = str(qs.value(k, "false" if key in ("palette", "rulers") else "true")).lower() != "false"
             a.setChecked(on)
             fn(on)
 
-            def tg(checked, f=fn, k=key):
+            def tg(checked, f=fn, kk=k):
                 f(checked)
-                QSettings("Digonto", "Vector").setValue("panel2_" + k, "true" if checked else "false")
+                QSettings("Digonto", "Vector").setValue(kk, "true" if checked else "false")
             a.toggled.connect(tg)
             wm.addAction(a)
-        self._more_visible()
-        wm.addSeparator()
-        wm.addAction(QAction("Show all panels", self, triggered=lambda: [x.setChecked(True) for x in wm.actions() if x.isCheckable()]))
-
-        wm.addSeparator()
-        for title, key in (("Align", "Shift+F7"), ("Layers", "F7"), ("Colour", "F6"), ("Pathfinder", "Ctrl+Shift+F9"), ("Properties", "Ctrl+F8")):
-            if title in self.sections:
-                self.act(wm, f"Go to {title}", lambda t=title: self.show_panel(t), key)
 
         hm = mb.addMenu("&Help")
         self.act(hm, "Quick tips", self.tips)
@@ -1025,12 +1007,11 @@ class Main(QMainWindow):
     # ------------------------------------------------------------------ tools
     def show_panel(self, title):
         """open a side panel, unfold it and scroll to it"""
-        box = self.sections[title]
         self.d_side.show()
-        box.setVisible(True)
-        if getattr(box, "collapsed", False):
-            box.set_collapsed(False)
-        QTimer.singleShot(0, lambda: self.d_side.widget().ensureWidgetVisible(box, 0, 0))
+        self.dock.show_panel(self._panel_key(title))
+
+    def _panel_key(self, title):
+        return {"Fill": "fill", "Size": "transform", "Objects": "layers"}.get(title, title.lower())
 
     def use_tool(self, name):
         self.v.set_tool(name)
@@ -1760,17 +1741,7 @@ class Main(QMainWindow):
         cls(self, self.v).exec()
 
     def open_section(self, title):
-        b = self.sections.get(title)
-        if b is None:
-            return
-        b.setVisible(True)
-        QSettings("Digonto", "Vector").setValue("panel2_" + title, "true")
-        for a in self.windows_menu.actions():
-            if a.text() == title:
-                a.setChecked(True)
-        if hasattr(b, "set_collapsed"):
-            b.set_collapsed(False)
-        self._more_visible()
+        self.show_panel(title)
 
     def fx_dialog(self, kind):
         if not self.v.selected():
