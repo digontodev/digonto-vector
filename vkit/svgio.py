@@ -596,8 +596,9 @@ def import_svg(text, scene, with_layers=False):
                          "cap": {"butt": "flat"}.get(st.get("stroke-linecap"), st.get("stroke-linecap", "flat")) if st.get("stroke-linecap") in ("butt", "round", "square") else "flat"}
         else:
             it.stroke = dict(DEFAULT_STROKE); it.stroke["width"] = 0
-        if st.get("fill-rule") == "evenodd":
-            pp = it.path(); pp.setFillRule(Qt.OddEvenFill); it.set_path(pp)
+        pp = it.path()                             # SVG's default is "nonzero" (Qt's default would be even-odd:
+        pp.setFillRule(Qt.OddEvenFill if st.get("fill-rule") == "evenodd" else Qt.WindingFill)   # overlaps became holes)
+        it.set_path(pp)
         it.restyle()
         try:
             it.setOpacity(float(st.get("opacity", 1)))

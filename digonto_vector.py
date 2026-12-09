@@ -204,7 +204,8 @@ class Main(QMainWindow):
         self.inner.setStyleSheet("/*dg-keep*/QMainWindow::separator{width:0px; height:0px;}")
         self.start = ui.StartScreen(
             "Draw logos, shapes and illustrations - SVG, PDF, EPS and AI",
-            [("New drawing", "new", self.start_new, True), ("Open …", "open", self.open_dialog, False)],
+            [("New drawing", "new", self.start_new, True), ("Logo from ideas …", "new", self.new_logo, False),
+             ("Open …", "open", self.open_dialog, False)],
             "or drop a drawing here (SVG, PDF, EPS, AI)", lambda: ui.recent_paths(SLUG), self.open_path)
         from PySide6.QtWidgets import QStackedWidget
         self.centre = QStackedWidget()
@@ -327,6 +328,7 @@ class Main(QMainWindow):
     def gear_menu(self):
         m = QMenu(self)
         m.addAction("New drawing…", self.new_doc)
+        m.addAction("New logo from ideas…", self.new_logo)
         m.addAction("Open…", self.open_dialog)
         m.addAction("Save as…", self.save_as)
         ex = m.addMenu("Export")
@@ -834,6 +836,7 @@ class Main(QMainWindow):
         mb = self.menuBar()
         fm = mb.addMenu("&File")
         self.act(fm, "New…", self.new_doc, "Ctrl+N")
+        self.act(fm, "New logo from ideas…", self.new_logo, "Ctrl+Alt+N")
         self.act(fm, "Open…", self.open_dialog, "Ctrl+O")
         fm.addSeparator()
         self.act(fm, "Save", self.save, "Ctrl+S")
@@ -1405,6 +1408,16 @@ class Main(QMainWindow):
         for u in ev.mimeData().urls():
             if u.isLocalFile() and u.toLocalFile().lower().endswith((".dvec", ".pvec", ".svg", ".ai", ".eps", ".pdf")):
                 self.open_path(u.toLocalFile())
+
+    def new_logo(self):
+        """type a name, pick one of many logo ideas, it opens as a normal drawing (all editable)"""
+        from vkit.logo_ideas import ask_logo
+        p = ask_logo(self)
+        if not p:
+            return
+        self.open_path(p)
+        self.v.dirty = True                         # not saved yet: closing asks where to keep it
+        self.v.docChanged.emit()
 
     def new_doc(self):
         d = PageDialog(self, "New drawing")

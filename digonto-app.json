@@ -10,6 +10,7 @@
     "digonto_frame.py",
     "digonto_dock.py",
     "vkit",
+    "logokit",
     "assets",
     "requirements.txt",
     "README.txt"
