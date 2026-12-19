@@ -244,6 +244,8 @@ def build_deb(apps, slugs, pkg, frozen, outdir):
     deb = os.path.join(root, "DEBIAN")
     os.makedirs(deb)
     desc = main.get("comment", main["name"])
+    old_pkgs = ", ".join(main.get("replaces", []))     # programs this one takes over: apt removes them on update
+    replaces = f"\n            Conflicts: {old_pkgs}\n            Replaces: {old_pkgs}" if old_pkgs else ""
     with open(os.path.join(deb, "control"), "w") as f:
         f.write(textwrap.dedent(f"""\
             Package: {pkg}
@@ -254,7 +256,7 @@ def build_deb(apps, slugs, pkg, frozen, outdir):
             Maintainer: Digonto <digontodev@users.noreply.github.com>
             Homepage: {HOMEPAGE}
             Installed-Size: {size_kb}
-            Depends: {', '.join(sorted(set(deps)))}
+            Depends: {', '.join(sorted(set(deps)))}{replaces}
             Description: {main['name']} - {desc}
              Part of the Digonto programs (digonto.dev). Works without internet.
             """))

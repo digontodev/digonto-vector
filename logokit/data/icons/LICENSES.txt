@@ -1,4 +1,4 @@
-Icon sets used by Digonto Logo. All are free for any use, also commercial; a logo made with them needs no credit.
+Icon sets used by the logo ideas in Digonto Vector. All are free for any use, also commercial; a logo made with them needs no credit.
 The icons were converted to filled outlines (line icons with their own line width), otherwise unchanged.
 
 Phosphor Icons      MIT License        Copyright (c) 2023 Phosphor Icons          https://github.com/phosphor-icons/core

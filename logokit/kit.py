@@ -395,12 +395,12 @@ def build_kit(spec, folder, parts, zip_it=False, progress=None, brief=None):
     with open(os.path.join(root, f"{sl}.dlgo"), "w", encoding="utf-8") as f:
         json.dump({"app": "digonto-logo", "version": 2, "spec": compose.merged(spec), "brief": brief or {}}, f)
     with open(os.path.join(root, "README.txt"), "w", encoding="utf-8") as f:
-        f.write(f"{name} - brand kit\nMade with Digonto Logo on {datetime.date.today().isoformat()}\n\n"
+        f.write(f"{name} - brand kit\nMade with Digonto Vector on {datetime.date.today().isoformat()}\n\n"
                 "logo/      Your logo as SVG, PNG, PDF, EPS and AI (opens in Illustrator). Pick 'primary' first.\n"
                 "icons/     Favicon, app icon (.ico, .icns), PNG sizes and the HTML lines for your website.\n"
                 "social/    Avatar, Open Graph image, cover image, square post.\n"
                 f"{sl}-brand-guide.pdf  How to use the logo, colors and fonts.\n"
-                f"{sl}.dlgo  Open this in Digonto Logo to change the design later.\n\n"
+                f"{sl}.dlgo  The design data of this logo (made with Digonto Vector).\n\n"
                 "Fonts and the icon set are open source (SIL Open Font License / MIT). Free for commercial use.\n"
                 "Note: the .ai files are PDF-compatible files that Illustrator opens; EPS files keep gradients as the first color.\n")
     tick("Notes")

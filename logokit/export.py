@@ -75,7 +75,7 @@ def to_eps(scene, path, bg=None, pad=0.08, title="Logo"):
     r = source_rect(scene, pad)
     k = 0.72                                          # points per scene unit
     W, H = r.width() * k, r.height() * k
-    out = ["%!PS-Adobe-3.0 EPSF-3.0", f"%%Title: {title}", "%%Creator: Digonto Logo",
+    out = ["%!PS-Adobe-3.0 EPSF-3.0", f"%%Title: {title}", "%%Creator: Digonto Vector",
            f"%%BoundingBox: 0 0 {int(W + 0.999)} {int(H + 0.999)}", f"%%HiResBoundingBox: 0 0 {W:.3f} {H:.3f}", "%%EndComments",
            f"gsave {k:.5f} {-k:.5f} scale {-r.x():.3f} {-r.y() - r.height():.3f} translate" if False else
            f"gsave 0 {H:.3f} translate {k:.5f} {-k:.5f} scale {-r.x():.3f} {-r.y():.3f} translate"]

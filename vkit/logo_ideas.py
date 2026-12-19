@@ -254,7 +254,7 @@ def ask_logo(parent, name=""):
     if d.exec() != QDialog.Accepted or not d.result_svg:
         return None
     safe = re.sub(r"[^\w\- ]+", "", d.result_name).strip() or "Logo"
-    folder = tempfile.mkdtemp(prefix="digonto-logo-")
+    folder = tempfile.mkdtemp(prefix="digonto-vector-logo-")
     path = os.path.join(folder, f"{safe} logo.svg")
     with open(path, "w", encoding="utf-8") as f:
         f.write(d.result_svg)
