@@ -1,14 +1,15 @@
 # PROJECT NOTES – Digonto Vector
 
-Updated 19 Dec 2026. Context and rules: [CONTEXT.md](CONTEXT.md).
+Updated 22 Dec 2026. Context and rules: [CONTEXT.md](CONTEXT.md).
 
 ## Status
-- Version in `digonto-app.json`: **1.7.7**
+- Version in `digonto-app.json`: **1.7.8**
 - Newest published release: **v1.7.7 (2026-12-19)**
 - Builds: Linux amd64 + arm64 (.deb), Windows (.exe), macOS Intel + M chip (.dmg).
 - Shipped in DigontoOS through the apt repo (digonto-os-update).
 
 ## Last changes
+- 1.7.8 (22 Dec): macOS: no more dark square corners (no own shadow ring there, macOS draws the shadow); the same 3-row dotted resize corner in every program; dialogs can never crash the glass painting
 - 1.7.7 (19 Dec): Digonto Logo is no longer a program of its own – its logo ideas live in Vector; the Linux package replaces `digonto-logo` (apt removes the old Logo), "Digonto Logo" names gone from exports
 - 1.7.6 (19 Dec): faster – no Python filter on every event any more (menus, dialogs and drop-downs are set up once through the style; the resize arrow filter only while the arrow shows), same look
 - 9ae9bdc Release 1.7.5: glass rim on windows (4 px, 2 px on small ones), menus and dialogs in our glass
