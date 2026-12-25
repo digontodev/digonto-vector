@@ -1,4 +1,10 @@
 """Side panels: Navigator, Colour, History, Layers (the same idea as Digonto Images)."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import colorsys
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
@@ -156,7 +162,7 @@ class ColourPanel(QWidget):
         l = QVBoxLayout(self)
         l.setContentsMargins(6, 4, 6, 4)
         row = QHBoxLayout()
-        self.bf, self.bs = QPushButton("Fill"), QPushButton("Outline")
+        self.bf, self.bs = QPushButton(_t("Fill")), QPushButton(_t("Outline"))
         for b, t in ((self.bf, "fill"), (self.bs, "stroke")):
             b.setCheckable(True)
             b.clicked.connect(lambda _=False, t=t: self.set_target(t))
@@ -175,19 +181,19 @@ class ColourPanel(QWidget):
             r.addWidget(lb); r.addWidget(s)
             l.addLayout(r)
         r = QHBoxLayout()
-        r.addWidget(QLabel("Hex"))
+        r.addWidget(QLabel(_t("Hex")))
         self.hex = QLineEdit(); self.hex.setMaxLength(7)
         self.hex.editingFinished.connect(self._hex)
         r.addWidget(self.hex)
         l.addLayout(r)
-        l.addWidget(QLabel("Swatches"))
+        l.addWidget(QLabel(_t("Swatches")))
         self.grid = QWidget()
         self.grid.setFixedHeight(5 * 17 + 4)
         self.grid.paintEvent = self._paint_grid
         self.grid.mousePressEvent = self._grid_click
         self.colors = build_palette()
         l.addWidget(self.grid)
-        l.addWidget(QLabel("Recent"))
+        l.addWidget(QLabel(_t("Recent")))
         self.rec = QWidget(); self.rec.setFixedHeight(22)
         self.rec.paintEvent = self._paint_recent
         self.rec.mousePressEvent = self._recent_click
@@ -398,7 +404,7 @@ class LayersPanel(QWidget):
         l.setContentsMargins(0, 0, 0, 0)
         self.tree = QTreeWidget()
         self.tree.setColumnCount(3)
-        self.tree.setHeaderLabels(["Name", "Show", "Lock"])
+        self.tree.setHeaderLabels([_t("Name"), "Show", "Lock"])
         self.tree.setHeaderHidden(True)                   # prototype: a plain list; show / lock / layers in the right-click menu
         self.tree.setRootIsDecorated(False)
         self.tree.setIndentation(14)
@@ -492,18 +498,18 @@ class LayersPanel(QWidget):
             if not ti.isSelected():
                 self.tree.clearSelection()
                 ti.setSelected(True)
-            m.addAction("Rename…", lambda: self._rename(ti, 0))
+            m.addAction(_t("Rename…"), lambda: self._rename(ti, 0))
             vis = ti.checkState(1) == Qt.Checked
-            m.addAction("Hide" if vis else "Show", lambda: ti.setCheckState(1, Qt.Unchecked if vis else Qt.Checked))
+            m.addAction(_t("Hide") if vis else "Show", lambda: ti.setCheckState(1, Qt.Unchecked if vis else Qt.Checked))
             lk = ti.checkState(2) == Qt.Checked
-            m.addAction("Unlock" if lk else "Lock", lambda: ti.setCheckState(2, Qt.Unchecked if lk else Qt.Checked))
+            m.addAction(_t("Unlock") if lk else "Lock", lambda: ti.setCheckState(2, Qt.Unchecked if lk else Qt.Checked))
             m.addSeparator()
-        m.addAction("New layer", self.add_layer)
+        m.addAction(_t("New layer"), self.add_layer)
         if len(self.v.layers) > 1:
-            m.addAction("Delete this layer", self.del_layer)
-            m.addAction("Layer up", lambda: self.move(1))
-            m.addAction("Layer down", lambda: self.move(-1))
-            m.addAction("Move the selection to this layer", self.move_here)
+            m.addAction(_t("Delete this layer"), self.del_layer)
+            m.addAction(_t("Layer up"), lambda: self.move(1))
+            m.addAction(_t("Layer down"), lambda: self.move(-1))
+            m.addAction(_t("Move the selection to this layer"), self.move_here)
         m.exec(self.tree.viewport().mapToGlobal(pos))
 
     def sync_selection(self):
@@ -574,13 +580,13 @@ class LayersPanel(QWidget):
         kind, key = item.data(0, Qt.UserRole)
         if kind == "layer":
             k = self.v.layer_index(key)
-            t, ok = QInputDialog.getText(self, "Rename layer", "Name:", text=self.v.layers[k]["name"])
+            t, ok = QInputDialog.getText(self, _t("Rename layer"), "Name:", text=self.v.layers[k]["name"])
             if ok and t.strip():
                 self.v.layers[k]["name"] = t.strip()
                 self.v.commit("Rename layer")
         elif key in self._items:
             it = self._items[key][0]
-            t, ok = QInputDialog.getText(self, "Rename", "Name:", text=it.name)
+            t, ok = QInputDialog.getText(self, _t("Rename"), "Name:", text=it.name)
             if ok:
                 it.name = t.strip()
                 self.v.commit("Rename")
@@ -597,11 +603,11 @@ class LayersPanel(QWidget):
     def del_layer(self):
         v = self.v
         if len(v.layers) < 2:
-            QMessageBox.information(self, "Layers", "A drawing needs at least one layer.")
+            QMessageBox.information(self, _t("Layers"), "A drawing needs at least one layer.")
             return
         k = v.layer_index(v.cur_layer)
         has = [i for i in top_level(v.scene_) if i.layer == v.cur_layer]
-        if has and QMessageBox.question(self, "Delete layer", f"Delete this layer and its {len(has)} object(s)?") != QMessageBox.Yes:
+        if has and QMessageBox.question(self, _t("Delete layer"), f"Delete this layer and its {len(has)} object(s)?") != QMessageBox.Yes:
             return
         for it in has:
             v.scene_.removeItem(it)

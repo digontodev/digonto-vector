@@ -1,4 +1,10 @@
 """Panels, tools and dialogs for the Illustrator extras: Appearance, Width tool, Brushes, Warp, 3D extrude, Gradient mesh."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import copy
 import math
 
@@ -30,7 +36,7 @@ def _restyle_all(items):
 class AppearanceDialog(QDialog):
     def __init__(self, parent, e):
         super().__init__(parent)
-        self.setWindowTitle("Fill" if e["kind"] == "fill" else "Outline")
+        self.setWindowTitle(_t("Fill") if e["kind"] == "fill" else "Outline")
         self.e = dict(e)
         f = QFormLayout(self)
         self.cb = QPushButton()
@@ -84,7 +90,7 @@ class AppearancePanel(QWidget):
                                           ("Delete", "Remove the chosen entry", self.delete))):
             b = QPushButton(t); b.setToolTip(tip); b.clicked.connect(fn); g.addWidget(b, k // 3, k % 3)
         l.addLayout(g)
-        self.hint = QLabel("The object's own fill and outline are in the middle (Properties).")
+        self.hint = QLabel(_t("The object's own fill and outline are in the middle (Properties)."))
         self.hint.setWordWrap(True)
         self.hint.setStyleSheet("/*dg-keep*/color:#9C8FB5; font-size:11px;")
         l.addWidget(self.hint)
@@ -289,17 +295,17 @@ class BrushesPanel(QWidget):
         self.list.customContextMenuRequested.connect(self._menu)
         l.addWidget(self.list)
         row = QHBoxLayout()
-        row.addWidget(QLabel("Size"))
+        row.addWidget(QLabel(_t("Size")))
         self.size = QSpinBox(); self.size.setRange(10, 1000); self.size.setValue(100); self.size.setSuffix(" %")
-        self.size.setToolTip("Brush size on the selected lines (relative to the outline width)")
+        self.size.setToolTip(_t("Brush size on the selected lines (relative to the outline width)"))
         self.size.valueChanged.connect(self._size)
         row.addWidget(self.size)
-        rm = QPushButton("Remove"); rm.setToolTip("Take the brush off the selected lines"); rm.clicked.connect(self.remove)
+        rm = QPushButton(_t("Remove")); rm.setToolTip(_t("Take the brush off the selected lines")); rm.clicked.connect(self.remove)
         row.addWidget(rm)
         l.addLayout(row)
         row = QHBoxLayout()
-        a = QPushButton("New art brush"); a.setToolTip("The selected artwork becomes a brush laid along lines"); a.clicked.connect(lambda: self.new("art"))
-        b = QPushButton("New scatter brush"); b.setToolTip("The selected artwork is copied along lines"); b.clicked.connect(lambda: self.new("scatter"))
+        a = QPushButton(_t("New art brush")); a.setToolTip(_t("The selected artwork becomes a brush laid along lines")); a.clicked.connect(lambda: self.new("art"))
+        b = QPushButton(_t("New scatter brush")); b.setToolTip(_t("The selected artwork is copied along lines")); b.clicked.connect(lambda: self.new("scatter"))
         row.addWidget(a); row.addWidget(b)
         l.addLayout(row)
         self.refresh()
@@ -365,7 +371,7 @@ class BrushesPanel(QWidget):
         if not s:
             self.v.message.emit("Select the artwork for the brush first")
             return
-        name, ok = QInputDialog.getText(self, "New brush", "Name:", text=("Art brush" if kind == "art" else "Scatter brush"))
+        name, ok = QInputDialog.getText(self, _t("New brush"), "Name:", text=("Art brush" if kind == "art" else "Scatter brush"))
         if not ok:
             return
         b = looks.brush_from_items(s, kind, name.strip() or "Brush")
@@ -383,7 +389,7 @@ class BrushesPanel(QWidget):
         if self.brushes[row].get("builtin"):
             return
         m = QMenu(self)
-        m.addAction("Delete brush", lambda: self._delete(row))
+        m.addAction(_t("Delete brush"), lambda: self._delete(row))
         m.exec(self.list.viewport().mapToGlobal(pos))
 
     def _delete(self, row):
@@ -521,7 +527,7 @@ class WarpDialog(QDialog):
     def __init__(self, parent, v):
         super().__init__(parent)
         self.v = v
-        self.setWindowTitle("Warp")
+        self.setWindowTitle(_t("Warp"))
         self.items = sel_leaves(v)
         self.orig = {id(x): (QPainterPath(x.sceneTransform().map(x.path())), x.kind, dict(x.meta or {})) for x in self.items}
         r = QRectF()
@@ -532,12 +538,12 @@ class WarpDialog(QDialog):
         self.style = QComboBox(); self.style.addItems(WARPS)
         self.bend = QSlider(Qt.Horizontal); self.bend.setRange(-100, 100); self.bend.setValue(50)
         self.bend_l = QLabel("50 %")
-        self.vert = QCheckBox("Vertical")
+        self.vert = QCheckBox(_t("Vertical"))
         row = QHBoxLayout(); row.addWidget(self.bend, 1); row.addWidget(self.bend_l)
         f.addRow("Style", self.style)
         f.addRow("Bend", row)
         f.addRow("", self.vert)
-        note = QLabel("Text becomes outlines. Curves become many short lines.")
+        note = QLabel(_t("Text becomes outlines. Curves become many short lines."))
         note.setStyleSheet("/*dg-keep*/color:#9C8FB5; font-size:11px;")
         f.addRow(note)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -584,14 +590,14 @@ class ExtrudeDialog(QDialog):
     def __init__(self, parent, v):
         super().__init__(parent)
         self.v = v
-        self.setWindowTitle("3D extrude")
+        self.setWindowTitle(_t("3D extrude"))
         self.items = [x for x in sel_leaves(v)]
         self.made = []
         f = QFormLayout(self)
         self.depth = QDoubleSpinBox(); self.depth.setRange(1, 2000); self.depth.setValue(30); self.depth.setSuffix(" px")
         self.angle = QSpinBox(); self.angle.setRange(0, 359); self.angle.setValue(45); self.angle.setSuffix(" °"); self.angle.setWrapping(True)
         self.dark = QSpinBox(); self.dark.setRange(0, 90); self.dark.setValue(35); self.dark.setSuffix(" %")
-        self.shade = QCheckBox("Shade the side (light to dark)"); self.shade.setChecked(True)
+        self.shade = QCheckBox(_t("Shade the side (light to dark)")); self.shade.setChecked(True)
         f.addRow("Depth", self.depth)
         f.addRow("Direction", self.angle)
         f.addRow("Side darker by", self.dark)
@@ -658,7 +664,7 @@ class MeshDialog(QDialog):
     def __init__(self, parent, v):
         super().__init__(parent)
         self.v = v
-        self.setWindowTitle("Gradient mesh")
+        self.setWindowTitle(_t("Gradient mesh"))
         self.items = [x for x in sel_leaves(v) if x.kind != "text"]
         self.old = {id(x): dict(x.fill) for x in self.items}
         cur = next((x.fill for x in self.items if x.fill.get("type") == "mesh"), None)
@@ -678,7 +684,7 @@ class MeshDialog(QDialog):
         self.gl = QGridLayout(self.gw)
         self.gl.setSpacing(6)
         v_.addWidget(self.gw)
-        note = QLabel("Click a point to choose its colour. The colours blend smoothly between the points.")
+        note = QLabel(_t("Click a point to choose its colour. The colours blend smoothly between the points."))
         note.setWordWrap(True)
         note.setStyleSheet("/*dg-keep*/color:#9C8FB5; font-size:11px;")
         v_.addWidget(note)

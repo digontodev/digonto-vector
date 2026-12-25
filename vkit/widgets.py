@@ -1,4 +1,10 @@
 """Rulers, colour palette and tool icons."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import colorsys
 import math
 
@@ -141,7 +147,7 @@ class Palette(QWidget):
         self.strokec = "#1B1040"
         self.setFixedHeight(self.ROWS * self.SZ + 6)
         self.setMinimumWidth(300)
-        self.setToolTip("Left click: fill colour. Right click: outline colour.")
+        self.setToolTip(_t("Left click: fill colour. Right click: outline colour."))
 
     def set_current(self, fill, stroke):
         self.fillc, self.strokec = fill, stroke

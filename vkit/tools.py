@@ -1,4 +1,10 @@
 """Tools: select, node edit, pen, shapes, pencil, text, eyedropper, zoom, hand."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import math
 
 from PySide6.QtCore import QLineF, QPointF, QRectF, Qt
@@ -1067,7 +1073,7 @@ class TextTool(Tool):
             self.edit(it)
             return
         meta = dict(self.v.text_opt)
-        text, ok = QInputDialog.getMultiLineText(self.v, "Text", "Type your text:", "")
+        text, ok = QInputDialog.getMultiLineText(self.v, _t("Text"), "Type your text:", "")
         if not ok or not text.strip():
             return
         meta["text"] = text
@@ -1082,7 +1088,7 @@ class TextTool(Tool):
         import digonto_ui as ui
         if not ui.warn_missing_font(self.v.window(), it.meta.get("family")):
             return
-        text, ok = QInputDialog.getMultiLineText(self.v, "Edit text", "Text:", it.meta.get("text", ""))
+        text, ok = QInputDialog.getMultiLineText(self.v, _t("Edit text"), "Text:", it.meta.get("text", ""))
         if not ok or not text.strip():
             return
         top_left = it.path().boundingRect().topLeft()
