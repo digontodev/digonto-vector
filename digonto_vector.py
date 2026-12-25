@@ -1,4 +1,10 @@
 """Digonto Vector - draw logos, shapes and illustrations. Easy like CorelDRAW, free on Ubuntu, macOS and Windows. PySide6 only."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import json
 import os
 import sys
@@ -101,7 +107,7 @@ class PageDialog(QDialog):
         self.preset.addItems(PAGES.keys())
         self.w = QDoubleSpinBox(); self.w.setRange(1, 5000); self.w.setSuffix(" mm"); self.w.setValue(w)
         self.h = QDoubleSpinBox(); self.h.setRange(1, 5000); self.h.setSuffix(" mm"); self.h.setValue(h)
-        self.land = QCheckBox("Landscape")
+        self.land = QCheckBox(_t("Landscape"))
         f.addRow("Size", self.preset); f.addRow("Width", self.w); f.addRow("Height", self.h); f.addRow("", self.land)
         self.preset.currentTextChanged.connect(self.pick)
         self.land.toggled.connect(lambda _: (lambda a, b: (self.w.setValue(b), self.h.setValue(a)))(self.w.value(), self.h.value()))
@@ -318,7 +324,7 @@ class Main(QMainWindow):
                              ("export", "export", "Export SVG (more formats in the gear menu)", lambda: self.export("svg"))],
                             [("settings", "settings", "Menu", self.gear_menu)])
         if "export" in self.rail.buttons:
-            self.rail.buttons["export"].setText("  Export SVG")
+            self.rail.buttons["export"].setText(_t("  Export SVG"))
         self.size_lbl = QLabel("")
         self.size_lbl.setStyleSheet("/*dg-keep*/font-size:13px; color:#C9B6DA; padding:0 6px;")
         if hasattr(self.rail, "_right"):
@@ -327,24 +333,24 @@ class Main(QMainWindow):
 
     def gear_menu(self):
         m = QMenu(self)
-        m.addAction("New drawing…", self.new_doc)
-        m.addAction("New logo from ideas…", self.new_logo)
-        m.addAction("Open…", self.open_dialog)
-        m.addAction("Save as…", self.save_as)
-        ex = m.addMenu("Export")
+        m.addAction(_t("New drawing…"), self.new_doc)
+        m.addAction(_t("New logo from ideas…"), self.new_logo)
+        m.addAction(_t("Open…"), self.open_dialog)
+        m.addAction(_t("Save as…"), self.save_as)
+        ex = m.addMenu(_t("Export"))
         for label, kind in (("SVG …", "svg"), ("PNG image …", "png"), ("PDF …", "pdf"), ("EPS (Illustrator, Inkscape) …", "eps"),
                             ("AI (Adobe Illustrator) …", "ai")):
             ex.addAction(label, lambda k=kind: self.export(k))
-        ex.addAction("EPS in CMYK (for print shops) …", lambda: self.export("eps", cmyk=True))
-        ex.addAction("All artboards …", self.export_artboards)
-        m.addAction("Print…", self.print_doc)
-        m.addAction("Page size…", self.page_setup)
+        ex.addAction(_t("EPS in CMYK (for print shops) …"), lambda: self.export("eps", cmyk=True))
+        ex.addAction(_t("All artboards …"), self.export_artboards)
+        m.addAction(_t("Print…"), self.print_doc)
+        m.addAction(_t("Page size…"), self.page_setup)
         m.addSeparator()
         if getattr(self, "windows_menu", None) is not None:
             m.addMenu(self.windows_menu)
-        m.addAction("Quick tips", self.tips)
+        m.addAction(_t("Quick tips"), self.tips)
         m.addSeparator()
-        m.addAction("About " + APP_NAME, self.about)
+        m.addAction(_t("About ") + APP_NAME, self.about)
         b = self.rail.buttons.get("settings")
         if b is not None:
             m.exec(b.mapToGlobal(b.rect().bottomRight()) - QPoint(m.sizeHint().width(), -4))
@@ -400,13 +406,13 @@ class Main(QMainWindow):
             b.setFixedSize(28, 28)
             b.setCursor(Qt.PointingHandCursor)
             b.setFocusPolicy(Qt.NoFocus)
-            b.setToolTip("No fill (Shift+click: no outline)" if c is None else f"{c} - click: fill, Shift+click: outline")
+            b.setToolTip(_t("No fill (Shift+click: no outline)") if c is None else f"{c} - click: fill, Shift+click: outline")
             b.clicked.connect(lambda _=False, c=c: self._swatch(c))
             row.addWidget(b)
             self.sw_btns.append((c, b))
         more = QPushButton("+")
         more.setFixedSize(28, 28)
-        more.setToolTip("Other colour … (Shift+click: outline). CMYK in the Effect menu")
+        more.setToolTip(_t("Other colour … (Shift+click: outline). CMYK in the Effect menu"))
         more.setCursor(Qt.PointingHandCursor)
         more.setFocusPolicy(Qt.NoFocus)
         more.setStyleSheet("/*dg-keep*/QPushButton{border:1px solid rgba(255,255,255,0.18); border-radius:8px; background:transparent;"
@@ -419,9 +425,9 @@ class Main(QMainWindow):
         sv.addSpacing(4)
         sv.addWidget(self._title("STROKE"))
         r2 = QHBoxLayout()
-        lw = QLabel("Width")
+        lw = QLabel(_t("Width"))
         lw.setStyleSheet("/*dg-keep*/font-size:12px; color:#F3EAF7;")
-        self.sw_val = QLabel("0 pt")
+        self.sw_val = QLabel(_t("0 pt"))
         self.sw_val.setStyleSheet("/*dg-keep*/font-size:12px; color:#BBA6CF;")
         r2.addWidget(lw)
         r2.addStretch(1)
@@ -433,7 +439,7 @@ class Main(QMainWindow):
                                      " QSlider::sub-page:horizontal{height:4px; border-radius:2px; background:#FFB347;}"
                                      " QSlider::add-page:horizontal{height:4px; border-radius:2px; background:rgba(255,255,255,0.15);}"
                                      " QSlider::handle:horizontal{width:14px; height:14px; margin:-5px 0; border-radius:7px; background:#FFFFFF;}")
-        self.sw_slider.setToolTip("Outline width of the selected objects (more outline settings: Properties panel)")
+        self.sw_slider.setToolTip(_t("Outline width of the selected objects (more outline settings: Properties panel)"))
         self.sw_slider.valueChanged.connect(self._stroke_width)
         self.sw_slider.sliderReleased.connect(lambda: self._stroke_width(self.sw_slider.value(), True))
         sv.addWidget(self.sw_slider)
@@ -450,7 +456,7 @@ class Main(QMainWindow):
             sp.setSuffix(" mm")
             sp.setKeyboardTracking(False)
             sp.setButtonSymbols(QDoubleSpinBox.NoButtons)
-            sp.setToolTip("Width / height of the selection (keeps the proportions when 'Keep proportions' is on in Properties)")
+            sp.setToolTip(_t("Width / height of the selection (keeps the proportions when 'Keep proportions' is on in Properties)"))
             sp.editingFinished.connect(lambda k=key: self._size_edit(k))
             r3.addWidget(sp)
         return side, size_box
@@ -544,24 +550,24 @@ class Main(QMainWindow):
         # tool options (only the ones for the active tool are shown)
         self.opt_widgets = {}
         self.o_radius = self._spin(0, 500, 0, 1, 1, " mm"); self.o_radius.valueChanged.connect(lambda x: self.v.opt.__setitem__("radius", x))
-        g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0); gl.addWidget(QLabel("Corner roundness")); gl.addWidget(self.o_radius)
+        g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0); gl.addWidget(QLabel(_t("Corner roundness"))); gl.addWidget(self.o_radius)
         self.opt_widgets["rect"] = g
         self.o_sides = QSpinBox(); self.o_sides.setRange(3, 60); self.o_sides.setValue(6); self.o_sides.valueChanged.connect(lambda x: self.v.opt.__setitem__("sides", x))
-        g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0); gl.addWidget(QLabel("Sides")); gl.addWidget(self.o_sides)
+        g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0); gl.addWidget(QLabel(_t("Sides"))); gl.addWidget(self.o_sides)
         self.opt_widgets["polygon"] = g
         self.o_points = QSpinBox(); self.o_points.setRange(3, 60); self.o_points.setValue(5); self.o_points.valueChanged.connect(lambda x: self.v.opt.__setitem__("points", x))
         self.o_inner = QSpinBox(); self.o_inner.setRange(5, 95); self.o_inner.setValue(50); self.o_inner.setSuffix(" %"); self.o_inner.valueChanged.connect(lambda x: self.v.opt.__setitem__("inner", x / 100.0))
         g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0)
-        gl.addWidget(QLabel("Points")); gl.addWidget(self.o_points); gl.addWidget(QLabel("Sharpness")); gl.addWidget(self.o_inner)
+        gl.addWidget(QLabel(_t("Points"))); gl.addWidget(self.o_points); gl.addWidget(QLabel(_t("Sharpness"))); gl.addWidget(self.o_inner)
         self.opt_widgets["star"] = g
         self.o_font = QFontComboBox(); self.o_font.setMaximumWidth(190)
         self.o_size = self._spin(2, 1000, 36, 1, 0, " pt")
-        self.o_bold = QCheckBox("Bold"); self.o_italic = QCheckBox("Italic")
-        self.o_track = QSpinBox(); self.o_track.setRange(-50, 300); self.o_track.setSuffix(" %"); self.o_track.setToolTip("Letter spacing (tracking)")
-        self.o_lead = QSpinBox(); self.o_lead.setRange(50, 400); self.o_lead.setValue(100); self.o_lead.setSuffix(" %"); self.o_lead.setToolTip("Line spacing (leading)")
-        self.o_align = QComboBox(); self.o_align.addItems(["Left", "Centre", "Right"]); self.o_align.setToolTip("Align the lines")
+        self.o_bold = QCheckBox(_t("Bold")); self.o_italic = QCheckBox(_t("Italic"))
+        self.o_track = QSpinBox(); self.o_track.setRange(-50, 300); self.o_track.setSuffix(" %"); self.o_track.setToolTip(_t("Letter spacing (tracking)"))
+        self.o_lead = QSpinBox(); self.o_lead.setRange(50, 400); self.o_lead.setValue(100); self.o_lead.setSuffix(" %"); self.o_lead.setToolTip(_t("Line spacing (leading)"))
+        self.o_align = QComboBox(); self.o_align.addItems(["Left", "Centre", "Right"]); self.o_align.setToolTip(_t("Align the lines"))
         g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0)
-        for w in (self.o_font, self.o_size, self.o_bold, self.o_italic, QLabel("Spacing"), self.o_track, QLabel("Lines"), self.o_lead, self.o_align):
+        for w in (self.o_font, self.o_size, self.o_bold, self.o_italic, QLabel(_t("Spacing")), self.o_track, QLabel(_t("Lines")), self.o_lead, self.o_align):
             gl.addWidget(w)
         self.opt_widgets["text"] = g
         self.o_size.valueChanged.connect(self.text_opts_changed)
@@ -573,11 +579,11 @@ class Main(QMainWindow):
         self.o_align.currentIndexChanged.connect(self.text_opts_changed)
         self.o_erase = self._spin(0.2, 200, 4, 0.5, 1, " mm")
         self.o_erase.valueChanged.connect(lambda x: setattr(self.v.tools["eraser"], "size_mm", x))
-        g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0); gl.addWidget(QLabel("Eraser size")); gl.addWidget(self.o_erase)
+        g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0); gl.addWidget(QLabel(_t("Eraser size"))); gl.addWidget(self.o_erase)
         self.opt_widgets["eraser"] = g
         self.o_prof = QComboBox()
         self.o_prof.addItems(["Width profile …"] + list(__import__("vkit.looks", fromlist=["PROFILES"]).PROFILES))
-        self.o_prof.setToolTip("Put a ready width profile on the selected lines")
+        self.o_prof.setToolTip(_t("Put a ready width profile on the selected lines"))
         self.o_prof.activated.connect(lambda i: (set_profile(self.v, self.o_prof.itemText(i)) if i > 0 else None, self.o_prof.setCurrentIndex(0)))
         g = QWidget(); gl = QHBoxLayout(g); gl.setContentsMargins(0, 0, 0, 0); gl.addWidget(self.o_prof)
         self.opt_widgets["width"] = g
@@ -591,7 +597,7 @@ class Main(QMainWindow):
         self.opt_widgets["node"] = g
         for w in self.opt_widgets.values():
             h.addWidget(w)
-        self.opt_none = QLabel("Options for this tool appear here.")
+        self.opt_none = QLabel(_t("Options for this tool appear here."))
         self.opt_none.setStyleSheet("color:#736A7A;")
         h.addWidget(self.opt_none)
         self._cur_opt = None
@@ -611,7 +617,7 @@ class Main(QMainWindow):
         self.f_c1, self.f_c2 = ColorButton(), ColorButton("#FFFFFF")
         self.f_angle = QSpinBox(); self.f_angle.setRange(-360, 360); self.f_angle.setSuffix("°")
         self.s_color = ColorButton("#1B1040")
-        self.s_none = QCheckBox("No outline")
+        self.s_none = QCheckBox(_t("No outline"))
         self.s_width = self._spin(0, 500, 0.5, 0.1, 2, " mm")
         self.s_dash = QComboBox(); self.s_dash.addItems(["solid", "dash", "dot", "dashdot"])
         self.s_join = QComboBox(); self.s_join.addItems(["miter", "round", "bevel"])
@@ -639,7 +645,7 @@ class Main(QMainWindow):
     def _panel_align(self):
         w = QWidget()
         l = QVBoxLayout(w)
-        row = QHBoxLayout(); row.addWidget(QLabel("Align to"))
+        row = QHBoxLayout(); row.addWidget(QLabel(_t("Align to")))
         self.al_to = QComboBox()
         for t, d in (("Selection", "selection"), ("Key object", "key"), ("Page", "page")):
             self.al_to.addItem(t, d)
@@ -651,7 +657,7 @@ class Main(QMainWindow):
             b = QPushButton(t); b.clicked.connect(lambda _=False, mm=m: self.do_align(mm))
             g.addWidget(b, k // 3, k % 3)
         l.addLayout(g)
-        b = QPushButton("Centre on page"); b.clicked.connect(lambda: ops.center_on_page(self.v)); l.addWidget(b)
+        b = QPushButton(_t("Centre on page")); b.clicked.connect(lambda: ops.center_on_page(self.v)); l.addWidget(b)
         l.addWidget(QLabel("<b>Distribute (3 or more)</b>"))
         g = QGridLayout()
         for k, (t, ax, md) in enumerate((("Equal gaps →", "h", "gaps"), ("Centres →", "h", "centers"), ("Equal gaps ↓", "v", "gaps"), ("Centres ↓", "v", "centers"))):
@@ -663,7 +669,7 @@ class Main(QMainWindow):
         self.sr_dx = self._spin(-9999, 9999, 20, 1, 1, " mm"); self.sr_dy = self._spin(-9999, 9999, 0, 1, 1, " mm")
         fr.addRow("Copies", self.sr_n); fr.addRow("Across", self.sr_dx); fr.addRow("Down", self.sr_dy)
         l.addLayout(fr)
-        b = QPushButton("Make copies"); b.clicked.connect(lambda: ops.step_repeat(self.v, self.sr_n.value(), self.sr_dx.value(), self.sr_dy.value())); l.addWidget(b)
+        b = QPushButton(_t("Make copies")); b.clicked.connect(lambda: ops.step_repeat(self.v, self.sr_n.value(), self.sr_dx.value(), self.sr_dy.value())); l.addWidget(b)
         l.addStretch()
         return w
 
@@ -686,7 +692,7 @@ class Main(QMainWindow):
             w["axis"] = QComboBox(); w["axis"].addItems(["Vertical axis (left ↔ right)", "Horizontal axis (top ↕ bottom)", "Angle"])
             w["a"] = spin(-360, 360, 45, "°"); f.addRow("Axis", w["axis"]); f.addRow("Angle", w["a"])
         else:
-            w["uni"] = QCheckBox("Uniform"); w["uni"].setChecked(True)
+            w["uni"] = QCheckBox(_t("Uniform")); w["uni"].setChecked(True)
             w["s"] = spin(0.01, 100000, 100, " %"); w["sh"] = spin(0.01, 100000, 100, " %"); w["sv"] = spin(0.01, 100000, 100, " %")
             f.addRow("", w["uni"]); f.addRow("Scale", w["s"]); f.addRow("Horizontal", w["sh"]); f.addRow("Vertical", w["sv"])
             def upd():
@@ -743,10 +749,10 @@ class Main(QMainWindow):
         l.addWidget(QLabel("<b>Contour</b> (offset copies)"))
         fr = QFormLayout()
         self.c_d = self._spin(0.1, 500, 3, 0.5, 1, " mm"); self.c_n = QSpinBox(); self.c_n.setRange(1, 50); self.c_n.setValue(3)
-        self.c_out = QCheckBox("Outside"); self.c_out.setChecked(True)
+        self.c_out = QCheckBox(_t("Outside")); self.c_out.setChecked(True)
         fr.addRow("Distance", self.c_d); fr.addRow("Steps", self.c_n); fr.addRow("", self.c_out)
         l.addLayout(fr)
-        b = QPushButton("Make contour"); b.clicked.connect(lambda: ops.contour(self.v, self.c_d.value(), self.c_n.value(), self.c_out.isChecked())); l.addWidget(b)
+        b = QPushButton(_t("Make contour")); b.clicked.connect(lambda: ops.contour(self.v, self.c_d.value(), self.c_n.value(), self.c_out.isChecked())); l.addWidget(b)
         l.addStretch()
         return w
 
@@ -757,7 +763,7 @@ class Main(QMainWindow):
         g = QGridLayout()
         self.px, self.py = self._spin(-99999, 99999, 0, 1, 1, ""), self._spin(-99999, 99999, 0, 1, 1, "")
         self.pw, self.ph = self._spin(0.01, 99999, 0, 1, 1, ""), self._spin(0.01, 99999, 0, 1, 1, "")
-        self.lock = QCheckBox("Keep proportions")
+        self.lock = QCheckBox(_t("Keep proportions"))
         self.lock.setChecked(True)
         g.setHorizontalSpacing(4)
         for (lab, wd, r, c) in (("X", self.px, 0, 0), ("W", self.pw, 0, 2), ("Y", self.py, 1, 0), ("H", self.ph, 1, 2)):
@@ -779,13 +785,13 @@ class Main(QMainWindow):
         l.addLayout(row)
         row = QHBoxLayout()
         self.rot_a = self._spin(-360, 360, 15, 1, 1, "°")
-        b = QPushButton("Rotate"); b.clicked.connect(lambda: ops.rotate(self.v, self.rot_a.value()))
+        b = QPushButton(_t("Rotate")); b.clicked.connect(lambda: ops.rotate(self.v, self.rot_a.value()))
         self.rot_a.setMinimumWidth(60)
         row.addWidget(self.rot_a, 1); row.addWidget(b)
         l.addLayout(row)
         row = QHBoxLayout()
         self.sk_x, self.sk_y = self._spin(-80, 80, 15, 1, 1, "°"), self._spin(-80, 80, 0, 1, 1, "°")
-        b = QPushButton("Skew"); b.setToolTip("Slant across / down"); b.clicked.connect(lambda: ops.skew(self.v, self.sk_x.value(), self.sk_y.value()))
+        b = QPushButton(_t("Skew")); b.setToolTip(_t("Slant across / down")); b.clicked.connect(lambda: ops.skew(self.v, self.sk_x.value(), self.sk_y.value()))
         self.sk_x.setMinimumWidth(50); self.sk_y.setMinimumWidth(50)
         row.addWidget(self.sk_x); row.addWidget(self.sk_y); row.addWidget(b)
         l.addLayout(row)
@@ -795,17 +801,17 @@ class Main(QMainWindow):
     def _panel_effects(self):
         w = QWidget()
         l = QVBoxLayout(w)
-        b = QPushButton("Clip to shape"); b.setToolTip("Select objects and, in front of them, a shape: the objects are cut to that shape")
+        b = QPushButton(_t("Clip to shape")); b.setToolTip(_t("Select objects and, in front of them, a shape: the objects are cut to that shape"))
         b.clicked.connect(lambda: ops.clip_to_top(self.v)); l.addWidget(b)
         fr = QFormLayout()
         self.bl_n = QSpinBox(); self.bl_n.setRange(1, 200); self.bl_n.setValue(5)
         fr.addRow("Blend steps", self.bl_n)
         l.addLayout(fr)
-        b = QPushButton("Blend two objects"); b.setToolTip("Makes copies between the lowest and the highest selected object")
+        b = QPushButton(_t("Blend two objects")); b.setToolTip(_t("Makes copies between the lowest and the highest selected object"))
         b.clicked.connect(lambda: ops.blend(self.v, self.bl_n.value())); l.addWidget(b)
         fr = QFormLayout()
         self.rc_r = self._spin(0.0, 200, 0, 0.5, 1, " mm")
-        self.rc_r.setToolTip("Live corners: the corners of the selected shapes round while you change the value")
+        self.rc_r.setToolTip(_t("Live corners: the corners of the selected shapes round while you change the value"))
         fr.addRow("Corners (live)", self.rc_r)
         l.addLayout(fr)
         self._rc_orig, self._rc_sel = {}, None
@@ -813,7 +819,7 @@ class Main(QMainWindow):
         self._rc_timer.timeout.connect(self._live_corners_commit)
         self.rc_r.valueChanged.connect(self._live_corners)
         self.v.selectionChanged2.connect(self._rc_reset)
-        b = QPushButton("Trace image…"); b.setToolTip("Turn a picture (logo, scan, drawing) into vector shapes")
+        b = QPushButton(_t("Trace image…")); b.setToolTip(_t("Turn a picture (logo, scan, drawing) into vector shapes"))
         b.clicked.connect(self.trace_dialog); l.addWidget(b)
         l.addStretch()
         return w
@@ -834,7 +840,7 @@ class Main(QMainWindow):
     def _build_menus(self):
         v = self.v
         mb = self.menuBar()
-        fm = mb.addMenu("&File")
+        fm = mb.addMenu(_t("&File"))
         self.act(fm, "New…", self.new_doc, "Ctrl+N")
         self.act(fm, "New logo from ideas…", self.new_logo, "Ctrl+Alt+N")
         self.act(fm, "Open…", self.open_dialog, "Ctrl+O")
@@ -846,7 +852,7 @@ class Main(QMainWindow):
         fm.addSeparator()
         self.act(fm, "Import (SVG, AI, EPS, PDF)…", self.import_svg_dialog, "Ctrl+I")
         self.act(fm, "Trace image…", self.trace_dialog)
-        em = fm.addMenu("Export")
+        em = fm.addMenu(_t("Export"))
         self.act(em, "SVG…", lambda: self.export("svg"), "Ctrl+E")
         self.act(em, "SVG (selection only)…", lambda: self.export("svg", True))
         self.act(em, "PNG image…", lambda: self.export("png"))
@@ -859,10 +865,10 @@ class Main(QMainWindow):
         self.act(fm, "Page size (active artboard)…", self.page_setup)
         self.act(fm, "New artboard", self.add_artboard)
         fm.addSeparator()
-        fm.addAction(QAction("Exit", self, shortcut="Ctrl+Q", triggered=self.close))
-        fm.addAction(QAction("Quit (force)", self, shortcut="Ctrl+Shift+Q", triggered=lambda: os._exit(0)))
+        fm.addAction(QAction(_t("Exit"), self, shortcut="Ctrl+Q", triggered=self.close))
+        fm.addAction(QAction(_t("Quit (force)"), self, shortcut="Ctrl+Shift+Q", triggered=lambda: os._exit(0)))
 
-        em = mb.addMenu("&Edit")
+        em = mb.addMenu(_t("&Edit"))
         self.act(em, "Undo", v.undo, "Ctrl+Z")
         self.act(em, "Redo", v.redo, "Ctrl+Shift+Z")
         em.addSeparator()
@@ -879,8 +885,8 @@ class Main(QMainWindow):
         self.act(em, "Paste in back", lambda: (ops.paste(v, True), ops.arrange(v, "back")), "Ctrl+B")
         self.act(em, "Invert selection", lambda: ops.invert_selection(v))
 
-        om = mb.addMenu("&Object")
-        am = om.addMenu("Arrange")
+        om = mb.addMenu(_t("&Object"))
+        am = om.addMenu(_t("Arrange"))
         self.act(am, "To front", lambda: ops.arrange(v, "front"), "Ctrl+Shift+]")
         self.act(am, "Forward one", lambda: ops.arrange(v, "forward"), "Ctrl+]")
         self.act(am, "Back one", lambda: ops.arrange(v, "backward"), "Ctrl+[")
@@ -903,7 +909,7 @@ class Main(QMainWindow):
         self.act(om, "Text on path", lambda: ops.text_on_path(v))
         self.act(om, "Text off path (straight again)", lambda: ops.text_off_path(v))
         self.act(om, "Text → curves (create outlines)", lambda: ops.to_curves(v), "Ctrl+Shift+O")
-        tm = om.addMenu("Transform")
+        tm = om.addMenu(_t("Transform"))
         self.act(tm, "Transform again", lambda: ops.transform_again(v), "Ctrl+D")
         tm.addSeparator()
         self.act(tm, "Move…", lambda: self.transform_dialog("move"), "Ctrl+Shift+M")
@@ -916,7 +922,7 @@ class Main(QMainWindow):
         self.act(tm, "Rotate 90° right", lambda: ops.rotate(v, 90))
         self.act(tm, "Rotate 90° left", lambda: ops.rotate(v, -90))
         self.act(tm, "Rotate 180°", lambda: ops.rotate(v, 180))
-        xm = mb.addMenu("Effe&ct")
+        xm = mb.addMenu(_t("Effe&ct"))
         self.act(xm, "Drop shadow…", lambda: self.fx_dialog("shadow"))
         self.act(xm, "Outer glow…", lambda: self.fx_dialog("glow"))
         self.act(xm, "Gaussian blur…", lambda: self.fx_dialog("blur"))
@@ -933,19 +939,19 @@ class Main(QMainWindow):
         xm.addSeparator()
         self.act(xm, "Fill colour in CMYK…", lambda: self.cmyk_colour("fill"))
         self.act(xm, "Outline colour in CMYK…", lambda: self.cmyk_colour("stroke"))
-        sm = mb.addMenu("&Pathfinder")
+        sm = mb.addMenu(_t("&Pathfinder"))
         for t, _tip, m in (("Unite", "Join into one shape", "weld"), ("Minus front", "The shapes in front cut away from the back shape", "front_minus_back"),
                           ("Intersect", "Keep only the overlapping part", "intersect"), ("Exclude", "Remove the overlapping parts", "exclude"),
                           ("Divide", "Cut into all separate pieces", "divide"), ("Trim", "Shapes in front cut the shapes behind; all stay", "trim"),
                           ("Minus back", "The shapes behind cut away from the front shape", "back_minus_front")):
             self.act(sm, t, lambda mm=m: ops.shaping(v, mm))
 
-        nm = mb.addMenu("&Node")
+        nm = mb.addMenu(_t("&Node"))
         for t, o in (("Add node", "add_nodes"), ("Delete nodes", "delete_nodes"), ("Make line", "set_lines"), ("Make curve", "set_curves"),
                      ("Smooth node", "make_smooth"), ("Corner node", "make_cusp"), ("Close path", "close_path"), ("Break path", "break_at")):
             self.act(nm, t, lambda oo=o: self.node_op(oo))
 
-        vm = mb.addMenu("&View")
+        vm = mb.addMenu(_t("&View"))
         self.act(vm, "Zoom in", lambda: v.zoom_to(v.zoom_factor() * 1.5), "Ctrl+=")
         self.act(vm, "Zoom out", lambda: v.zoom_to(v.zoom_factor() / 1.5), "Ctrl+-")
         self.act(vm, "Fit page", v.fit_page, "Ctrl+0")
@@ -963,10 +969,10 @@ class Main(QMainWindow):
         self.act(vm, "Wireframe view (outline)", self.set_wireframe, "Ctrl+Y", checkable=True)
         vm.addSeparator()
         ta = self.d_side.toggleViewAction()
-        ta.setText("Show panels")
+        ta.setText(_t("Show panels"))
         vm.addAction(ta)
         # Window: every panel (tick = open), like Illustrator
-        wm = mb.addMenu("&Window")
+        wm = mb.addMenu(_t("&Window"))
         self.windows_menu = wm
         self.dock.fill_window_menu(wm)
         wm.addSeparator()
@@ -988,7 +994,7 @@ class Main(QMainWindow):
             a.toggled.connect(tg)
             wm.addAction(a)
 
-        hm = mb.addMenu("&Help")
+        hm = mb.addMenu(_t("&Help"))
         self.act(hm, "Quick tips", self.tips)
         self.act(hm, "About", self.about)
 
@@ -1138,18 +1144,18 @@ class Main(QMainWindow):
         self.sync_panel()
 
     def trace_dialog(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Trace image", "", "Pictures (*.png *.jpg *.jpeg *.bmp *.gif *.webp)")
+        p, _ = QFileDialog.getOpenFileName(self, _t("Trace image"), "", "Pictures (*.png *.jpg *.jpeg *.bmp *.gif *.webp)")
         if not p:
             return
         d = QDialog(self)
-        d.setWindowTitle("Trace image")
+        d.setWindowTitle(_t("Trace image"))
         f = QFormLayout(d)
         mode = QComboBox(); mode.addItems(["Black and white (logo, scan)", "Colour (posterize)"])
         thr = QSlider(Qt.Horizontal); thr.setRange(20, 235); thr.setValue(128)
         cols = QSpinBox(); cols.setRange(2, 12); cols.setValue(5)
         detail = QComboBox(); detail.addItems(["Smooth (fewer points)", "Normal", "Detailed"]); detail.setCurrentIndex(1)
-        sm = QCheckBox("Round the corners into curves"); sm.setChecked(True)
-        inv = QCheckBox("Trace the light parts instead")
+        sm = QCheckBox(_t("Round the corners into curves")); sm.setChecked(True)
+        inv = QCheckBox(_t("Trace the light parts instead"))
         f.addRow("Mode", mode); f.addRow("Threshold", thr); f.addRow("Colours", cols); f.addRow("Detail", detail); f.addRow("", sm); f.addRow("", inv)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(d.accept); bb.rejected.connect(d.reject)
@@ -1246,13 +1252,13 @@ class Main(QMainWindow):
                       ("Duplicate", lambda: ops.duplicate(v)), ("Delete", lambda: ops.delete(v))):
             m.addAction(t, fn)
         m.addSeparator()
-        m.addAction("Group", lambda: ops.group(v)); m.addAction("Ungroup", lambda: ops.ungroup(v))
-        m.addAction("Combine", lambda: ops.combine(v)); m.addAction("Break apart", lambda: ops.break_apart(v))
-        am = m.addMenu("Arrange")
-        am.addAction("To front", lambda: ops.arrange(v, "front")); am.addAction("To back", lambda: ops.arrange(v, "back"))
-        am.addAction("Forward one", lambda: ops.arrange(v, "forward")); am.addAction("Back one", lambda: ops.arrange(v, "backward"))
+        m.addAction(_t("Group"), lambda: ops.group(v)); m.addAction(_t("Ungroup"), lambda: ops.ungroup(v))
+        m.addAction(_t("Combine"), lambda: ops.combine(v)); m.addAction(_t("Break apart"), lambda: ops.break_apart(v))
+        am = m.addMenu(_t("Arrange"))
+        am.addAction(_t("To front"), lambda: ops.arrange(v, "front")); am.addAction(_t("To back"), lambda: ops.arrange(v, "back"))
+        am.addAction(_t("Forward one"), lambda: ops.arrange(v, "forward")); am.addAction(_t("Back one"), lambda: ops.arrange(v, "backward"))
         m.addSeparator()
-        m.addAction("Lock", lambda: ops.lock(v, True))
+        m.addAction(_t("Lock"), lambda: ops.lock(v, True))
         m.exec(v.mapToGlobal(pos))
 
     # ------------------------------------------------------------------ files
@@ -1386,7 +1392,7 @@ class Main(QMainWindow):
 
     def rail_export(self):
         m = QMenu(self)
-        m.addAction("Save as …", self.save_as)
+        m.addAction(_t("Save as …"), self.save_as)
         m.addSeparator()
         for label, kind in (("SVG …", "svg"), ("PNG image …", "png"), ("PDF …", "pdf"), ("EPS (Illustrator, Inkscape) …", "eps"),
                             ("AI (Adobe Illustrator) …", "ai")):
@@ -1469,7 +1475,7 @@ class Main(QMainWindow):
                            ("✕", self.delete_artboard, "Delete the artboard (the artwork stays)")):
             b = QPushButton(t); b.setToolTip(tip); b.clicked.connect(fn); row.addWidget(b)
         l.addLayout(row)
-        tip = QLabel("Shift+O: draw a new artboard, or drag one to move it with its artwork.")
+        tip = QLabel(_t("Shift+O: draw a new artboard, or drag one to move it with its artwork."))
         tip.setWordWrap(True); tip.setStyleSheet("color:#6A7A72;")
         l.addWidget(tip)
         self.v.layersChanged.connect(self._ab_fill)
@@ -1524,7 +1530,7 @@ class Main(QMainWindow):
 
     def _ab_rename(self):
         b = self.v.page.board
-        n, ok = QInputDialog.getText(self, "Artboard", "Name:", text=b["name"])
+        n, ok = QInputDialog.getText(self, _t("Artboard"), "Name:", text=b["name"])
         if ok and n.strip():
             b["name"] = n.strip()
             self.v.commit("Rename artboard")
@@ -1533,14 +1539,14 @@ class Main(QMainWindow):
     def export_artboards(self):
         """every artboard: one PDF with a page each, or one PNG / SVG file each"""
         v = self.v
-        kind, ok = QInputDialog.getItem(self, "Export all artboards", "As:", ["PDF (one page per artboard)", "PNG (one file each)", "SVG (one file each)"], 0, False)
+        kind, ok = QInputDialog.getItem(self, _t("Export all artboards"), "As:", ["PDF (one page per artboard)", "PNG (one file each)", "SVG (one file each)"], 0, False)
         if not ok:
             return
         base = os.path.splitext(os.path.basename(v.path))[0] if v.path else "drawing"
         keep = v.page.active
         try:
             if kind.startswith("PDF"):
-                p, _ = QFileDialog.getSaveFileName(self, "Export all artboards", f"{base}.pdf", "PDF (*.pdf)")
+                p, _ = QFileDialog.getSaveFileName(self, _t("Export all artboards"), f"{base}.pdf", "PDF (*.pdf)")
                 if not p:
                     return
                 wr = QPdfWriter(p if p.lower().endswith(".pdf") else p + ".pdf")
@@ -1558,12 +1564,12 @@ class Main(QMainWindow):
                 pt.end()
                 done = p
             else:
-                folder = QFileDialog.getExistingDirectory(self, "Folder for the artboards")
+                folder = QFileDialog.getExistingDirectory(self, _t("Folder for the artboards"))
                 if not folder:
                     return
                 dpi = 150
                 if kind.startswith("PNG"):
-                    dpi, ok = QInputDialog.getInt(self, "PNG", "Resolution (dpi):", 150, 20, 1200)
+                    dpi, ok = QInputDialog.getInt(self, _t("PNG"), "Resolution (dpi):", 150, 20, 1200)
                     if not ok:
                         return
                 for i, b in enumerate(v.page.boards):
@@ -1592,7 +1598,7 @@ class Main(QMainWindow):
             self.v.fit_page()
 
     def open_dialog(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Open", "", "Digonto Vector and others (*.dvec *.svg *.ai *.eps *.pdf)")
+        p, _ = QFileDialog.getOpenFileName(self, _t("Open"), "", "Digonto Vector and others (*.dvec *.svg *.ai *.eps *.pdf)")
         if p:
             self.open_path(p)
 
@@ -1673,7 +1679,7 @@ class Main(QMainWindow):
         return self._write(self.v.path)
 
     def save_as(self):
-        p, _ = QFileDialog.getSaveFileName(self, "Save", "drawing.dvec", "Digonto Vector (*.dvec)")
+        p, _ = QFileDialog.getSaveFileName(self, _t("Save"), "drawing.dvec", "Digonto Vector (*.dvec)")
         if not p:
             return False
         if not p.lower().endswith(".dvec"):
@@ -1714,7 +1720,7 @@ class Main(QMainWindow):
             dlg.close()
 
     def import_svg_dialog(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Import", "", "Vector files (*.svg *.ai *.eps *.pdf)")
+        p, _ = QFileDialog.getOpenFileName(self, _t("Import"), "", "Vector files (*.svg *.ai *.eps *.pdf)")
         if not p:
             return
         before = set(top_level(self.v.scene_))
@@ -1784,7 +1790,7 @@ class Main(QMainWindow):
             return
         base = os.path.splitext(os.path.basename(v.path))[0] if v.path else "drawing"
         ext = {"svg": "SVG (*.svg)", "png": "PNG image (*.png)", "pdf": "PDF (*.pdf)", "eps": "EPS (*.eps)", "ai": "Adobe Illustrator (*.ai)"}[kind]
-        p, _ = QFileDialog.getSaveFileName(self, "Export", f"{base}.{kind}", ext)
+        p, _ = QFileDialog.getSaveFileName(self, _t("Export"), f"{base}.{kind}", ext)
         if not p:
             return
         if not p.lower().endswith("." + kind):
@@ -1794,10 +1800,10 @@ class Main(QMainWindow):
                 with open(p, "w", encoding="utf-8") as f:
                     f.write(export_svg(v.scene_, v.page, items, None if items else v.layers))
             elif kind == "png":
-                dpi, ok = QInputDialog.getInt(self, "PNG", "Resolution (dpi):", 150, 20, 1200)
+                dpi, ok = QInputDialog.getInt(self, _t("PNG"), "Resolution (dpi):", 150, 20, 1200)
                 if not ok:
                     return
-                transparent = QMessageBox.question(self, "PNG", "Transparent background?") == QMessageBox.Yes
+                transparent = QMessageBox.question(self, _t("PNG"), "Transparent background?") == QMessageBox.Yes
                 self.render_png(p, dpi, transparent)
             elif kind == "eps":
                 from vkit import epsai
@@ -1850,7 +1856,7 @@ class Main(QMainWindow):
 
     # ------------------------------------------------------------------ misc
     def grid_dialog(self):
-        x, ok = QInputDialog.getDouble(self, "Grid", "Grid spacing (mm):", self.v.grid["mm"], 0.5, 500, 1)
+        x, ok = QInputDialog.getDouble(self, _t("Grid"), "Grid spacing (mm):", self.v.grid["mm"], 0.5, 500, 1)
         if ok:
             self.v.grid["mm"] = x
             self.v.viewport().update()
@@ -1860,7 +1866,7 @@ class Main(QMainWindow):
         self.v.commit("Clear guides")
 
     def tips(self):
-        QMessageBox.information(self, "Quick tips",
+        QMessageBox.information(self, _t("Quick tips"),
                                 "• Colours: left-click a colour at the bottom for the fill, right-click for the outline.\n"
                                 "• Drag from a ruler to pull out a guide; objects snap to guides, other objects and the page.\n"
                                 "• Pathfinder (Unite, Minus front, Intersect, Exclude, Divide) makes new shapes from overlapping ones.\n"

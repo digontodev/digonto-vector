@@ -1,4 +1,10 @@
 """More Illustrator tools: Scissors, Knife, Eraser, live effects (shadow / glow / blur), CMYK colours, Symbols."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import json
 import math
 import os
@@ -381,7 +387,7 @@ class CmykDialog(QDialog):
     def __init__(self, parent, color="#000000", cmyk=None):
         super().__init__(parent)
         from .epsai import rgb_to_cmyk
-        self.setWindowTitle("CMYK colour")
+        self.setWindowTitle(_t("CMYK colour"))
         c = cmyk or rgb_to_cmyk(color)
         v = QVBoxLayout(self)
         self.sw = QLabel()
@@ -454,10 +460,10 @@ class SymbolsPanel(QWidget):
         self.list.customContextMenuRequested.connect(self._menu)
         lay.addWidget(self.list)
         row = QHBoxLayout()
-        a = QPushButton("Add selection")
-        a.setToolTip("Keep the selected objects as a symbol (in every drawing)")
+        a = QPushButton(_t("Add selection"))
+        a.setToolTip(_t("Keep the selected objects as a symbol (in every drawing)"))
         a.clicked.connect(self.add)
-        b = QPushButton("Place")
+        b = QPushButton(_t("Place"))
         b.clicked.connect(lambda: self.place(self.list.currentRow()))
         row.addWidget(a)
         row.addWidget(b)
@@ -507,7 +513,7 @@ class SymbolsPanel(QWidget):
         if not sel:
             self.v.message.emit("Select the objects for the symbol first")
             return
-        name, ok = QInputDialog.getText(self, "New symbol", "Name:", text=f"Symbol {self.list.count() + 1}")
+        name, ok = QInputDialog.getText(self, _t("New symbol"), "Name:", text=f"Symbol {self.list.count() + 1}")
         if not ok:
             return
         lst = load_symbols()
@@ -544,15 +550,15 @@ class SymbolsPanel(QWidget):
             return
         row = self.list.row(it)
         m = QMenu(self)
-        m.addAction("Place", lambda: self.place(row))
-        m.addAction("Rename…", lambda: self._rename(row))
-        m.addAction("Delete", lambda: self._delete(row))
+        m.addAction(_t("Place"), lambda: self.place(row))
+        m.addAction(_t("Rename…"), lambda: self._rename(row))
+        m.addAction(_t("Delete"), lambda: self._delete(row))
         m.exec(self.list.viewport().mapToGlobal(pos))
 
     def _rename(self, row):
         from PySide6.QtWidgets import QInputDialog
         lst = load_symbols()
-        n, ok = QInputDialog.getText(self, "Rename symbol", "Name:", text=lst[row].get("name", ""))
+        n, ok = QInputDialog.getText(self, _t("Rename symbol"), "Name:", text=lst[row].get("name", ""))
         if ok and n.strip():
             lst[row]["name"] = n.strip()
             save_symbols(lst)

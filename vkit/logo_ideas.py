@@ -1,5 +1,11 @@
 """New → Logo from ideas: type a name, get many logo ideas, open the one you like as a normal Vector drawing.
 Uses the idea maker of the former Digonto Logo program (package logokit, bundled with Vector)."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import os
 import re
 import tempfile
@@ -85,7 +91,7 @@ class LogoIdeasDialog(QDialog):
         super().__init__(parent)
         from logokit import ideas
         self.ideas = ideas
-        self.setWindowTitle("New logo from ideas")
+        self.setWindowTitle(_t("New logo from ideas"))
         self.resize(1080, 720)
         self.seed = 0
         self.specs = []
@@ -101,15 +107,15 @@ class LogoIdeasDialog(QDialog):
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
         lv.setSpacing(8)
-        t = QLabel("YOUR BRAND")
+        t = QLabel(_t("YOUR BRAND"))
         t.setStyleSheet("font-size:11px; font-weight:700; letter-spacing:1.2px; color:#BBA6CF;")
         lv.addWidget(t)
         self.name = QLineEdit(name)
-        self.name.setPlaceholderText("Name, e.g. Nuvola Pizza")
+        self.name.setPlaceholderText(_t("Name, e.g. Nuvola Pizza"))
         self.tag = QLineEdit()
-        self.tag.setPlaceholderText("Tagline (optional)")
+        self.tag.setPlaceholderText(_t("Tagline (optional)"))
         self.desc = QLineEdit()
-        self.desc.setPlaceholderText("What do you do? e.g. pizza restaurant")
+        self.desc.setPlaceholderText(_t("What do you do? e.g. pizza restaurant"))
         for w, lab in ((self.name, "Name"), (self.tag, "Tagline"), (self.desc, "What you do")):
             l = QLabel(lab)
             l.setStyleSheet("color:#C9B6DA; font-size:12px;")
@@ -118,7 +124,7 @@ class LogoIdeasDialog(QDialog):
             w.returnPressed.connect(self.fresh)
             lv.addWidget(w)
         lv.addSpacing(6)
-        s = QLabel("STYLE (optional, pick any)")
+        s = QLabel(_t("STYLE (optional, pick any)"))
         s.setStyleSheet("font-size:11px; font-weight:700; letter-spacing:1.2px; color:#BBA6CF;")
         lv.addWidget(s)
         grid = QGridLayout()
@@ -134,12 +140,12 @@ class LogoIdeasDialog(QDialog):
             grid.addWidget(b, i // 2, i % 2)
         lv.addLayout(grid)
         lv.addSpacing(8)
-        self.b_show = QPushButton("Show ideas")
+        self.b_show = QPushButton(_t("Show ideas"))
         self.b_show.setObjectName("primary")
         self.b_show.setProperty("primary", True)
         self.b_show.setMinimumHeight(36)
         self.b_show.clicked.connect(self.fresh)
-        self.b_more = QPushButton("More ideas")
+        self.b_more = QPushButton(_t("More ideas"))
         self.b_more.setMinimumHeight(32)
         self.b_more.clicked.connect(self.more)
         lv.addWidget(self.b_show)
@@ -155,7 +161,7 @@ class LogoIdeasDialog(QDialog):
         # ---- right: the ideas
         right = QVBoxLayout()
         right.setSpacing(10)
-        self.head = QLabel("Ideas")
+        self.head = QLabel(_t("Ideas"))
         self.head.setStyleSheet("font-size:15px; font-weight:600;")
         right.addWidget(self.head)
         self.list = QListWidget()
@@ -174,14 +180,14 @@ class LogoIdeasDialog(QDialog):
         self.list.currentRowChanged.connect(lambda r: (self.b_use.setEnabled(r >= 0), self.b_var.setEnabled(r >= 0)))
         right.addWidget(self.list, 1)
         bar = QHBoxLayout()
-        self.b_var = QPushButton("Variations of this idea")
-        self.b_var.setToolTip("Same symbol, other layouts, colours and fonts")
+        self.b_var = QPushButton(_t("Variations of this idea"))
+        self.b_var.setToolTip(_t("Same symbol, other layouts, colours and fonts"))
         self.b_var.clicked.connect(self.variations)
         bar.addWidget(self.b_var)
         bar.addStretch(1)
-        cancel = QPushButton("Cancel")
+        cancel = QPushButton(_t("Cancel"))
         cancel.clicked.connect(self.reject)
-        self.b_use = QPushButton("Open as drawing")
+        self.b_use = QPushButton(_t("Open as drawing"))
         self.b_use.setObjectName("primary")
         self.b_use.setProperty("primary", True)
         self.b_use.clicked.connect(self.use)
